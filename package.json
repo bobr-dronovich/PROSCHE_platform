@@ -1,0 +1,20 @@
+{
+  "name": "proshche-platform",
+  "version": "1.0.0",
+  "description": "Платформа взаимодействия клиентов и веб-дизайнеров ПРОЩЕ (Курсовая работа по ПМ4)",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node run.js",
+    "dev": "node dev.js",
+    "build": "cd frontend && npm run build",
+    "dev:backend": "cd backend && npm run dev",
+    "dev:frontend": "cd frontend && npm run dev",
+    "prisma:push": "cd backend && npm run prisma:push",
+    "prisma:seed": "cd backend && npm run prisma:seed",
+    "prisma:studio": "cd backend && npm run prisma:studio"
+  },
+  "keywords": ["proshche", "hexlet", "coursework", "pm4", "rest-api", "express", "prisma", "react"],
+  "author": "Valentin Kondratev",
+  "license": "ISC"
+}

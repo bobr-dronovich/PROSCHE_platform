@@ -1,0 +1,207 @@
+// Prisma схема для курсовой работы по ПМ4
+// Тема: «Разработка REST API для платформы взаимодействия клиентов и веб-дизайнеров»
+// СУБД: PostgreSQL
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  DESIGNER
+  ADMIN
+}
+
+enum OrderStatus {
+  DISCUSSING
+  IN_PROGRESS
+  APPROVED
+  AWAITING_PAYMENT
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  REFUNDED
+}
+
+enum MessageType {
+  TEXT
+  STATUS_UPDATE
+  PAYMENT_REQUEST
+  PAYMENT_SUCCESS
+  FILE_ATTACHED
+}
+
+// 1. Модель пользователя системы (Заказчик, Дизайнер, Администратор)
+model User {
+  id           Int       @id @default(autoincrement())
+  email        String    @unique
+  passwordHash String
+  name         String
+  role         Role      @default(USER)
+  avatarUrl    String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  // Связи
+  designerProfile DesignerProfile?
+  clientOrders    Order[]          @relation("ClientOrders")
+  designerOrders  Order[]          @relation("DesignerOrders")
+  sentMessages    Message[]
+  reviewsGiven    Review[]         @relation("AuthorReviews")
+  reviewsReceived Review[]         @relation("DesignerReviews")
+  auditLogs       AuditLog[]
+
+  @@map("users")
+}
+
+// 2. Расширенный профиль дизайнера (стиль X / Spotify: баннер, соцсети, статистика)
+model DesignerProfile {
+  id                   Int           @id @default(autoincrement())
+  userId               Int           @unique
+  user                 User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bio                  String?
+  bannerUrl            String?
+  telegram             String?
+  behance              String?
+  dribbble             String?
+  github               String?
+  vk                   String?
+  instagram            String?
+  website              String?
+  minBudget            Int           @default(5000)
+  hourlyRate           Int           @default(2000)
+  completedOrdersCount Int           @default(0)
+  rating               Float         @default(5.0)
+  reviewsCount         Int           @default(0)
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  // Связь с тегами
+  tags                 DesignerTag[]
+
+  @@map("designer_profiles")
+}
+
+// 3. Теги и фильтры (специализации и инструменты с ч/б иконками)
+model Tag {
+  id          Int           @id @default(autoincrement())
+  name        String        @unique
+  category    String        @default("specialization") // specialization | software
+  icon        String        @default("tag")
+  createdAt   DateTime      @default(now())
+
+  designers   DesignerTag[]
+
+  @@map("tags")
+}
+
+// 4. Связующая таблица «многие-ко-многим» дизайнеров и тегов
+model DesignerTag {
+  id                Int             @id @default(autoincrement())
+  designerProfileId Int
+  tagId             Int
+
+  designerProfile   DesignerProfile @relation(fields: [designerProfileId], references: [id], onDelete: Cascade)
+  tag               Tag             @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@unique([designerProfileId, tagId])
+  @@map("designer_tags")
+}
+
+// 5. Заказ / Проект (Основная CRUD сущность курсовой работы)
+model Order {
+  id            Int           @id @default(autoincrement())
+  title         String
+  description   String
+  status        OrderStatus   @default(DISCUSSING)
+  price         Float         @default(0)
+  serviceFee    Float         @default(0) // 5% комиссия платформы
+  totalAmount   Float         @default(0)
+  paymentMethod String?
+  paymentStatus PaymentStatus @default(PENDING)
+  paidAt        DateTime?
+
+  clientId      Int
+  client        User          @relation("ClientOrders", fields: [clientId], references: [id], onDelete: Restrict)
+
+  designerId    Int
+  designer      User          @relation("DesignerOrders", fields: [designerId], references: [id], onDelete: Restrict)
+
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  // Связи
+  messages      Message[]
+  files         OrderFile[]
+  review        Review?
+
+  @@map("orders")
+}
+
+// 6. Файлы проекта (PNG, JPG, SVG, AI, PSD, ZIP — блокируются до оплаты)
+model OrderFile {
+  id         Int      @id @default(autoincrement())
+  orderId    Int
+  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  fileName   String
+  fileUrl    String
+  fileSize   Int      @default(0)
+  fileType   String   // png, jpg, svg, ai, psd, zip
+  isLocked   Boolean  @default(true) // разблокируется только после оплаты!
+  uploadedAt DateTime @default(now())
+
+  @@map("order_files")
+}
+
+// 7. Сообщения сквозного чата по заказу
+model Message {
+  id        Int         @id @default(autoincrement())
+  orderId   Int
+  order     Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  senderId  Int
+  sender    User        @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  content   String
+  type      MessageType @default(TEXT)
+  meta      String?     // JSON с метаданными (счёт на оплату, статус иконки и др.)
+  createdAt DateTime    @default(now())
+
+  @@map("messages")
+}
+
+// 8. Отзывы и оценки после завершения и оплаты проекта
+model Review {
+  id         Int      @id @default(autoincrement())
+  orderId    Int      @unique
+  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  authorId   Int
+  author     User     @relation("AuthorReviews", fields: [authorId], references: [id], onDelete: Cascade)
+  designerId Int
+  designer   User     @relation("DesignerReviews", fields: [designerId], references: [id], onDelete: Cascade)
+  rating     Int      @default(5) // от 1 до 5 звёзд
+  comment    String
+  createdAt  DateTime @default(now())
+
+  @@map("reviews")
+}
+
+// 9. Журнал аудита действий пользователей (для администратора)
+model AuditLog {
+  id        Int      @id @default(autoincrement())
+  userId    Int?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String
+  details   String
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  @@map("audit_logs")
+}

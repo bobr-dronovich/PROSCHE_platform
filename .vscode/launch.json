@@ -1,0 +1,23 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "🚀 Запустить проект ПРОЩЕ (Нажми F5)",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/run.js",
+      "console": "integratedTerminal",
+      "restart": true,
+      "internalConsoleOptions": "neverOpen"
+    },
+    {
+      "name": "🛠️ Режим разработки (Backend + Frontend)",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/dev.js",
+      "console": "integratedTerminal",
+      "restart": true,
+      "internalConsoleOptions": "neverOpen"
+    }
+  ]
+}
