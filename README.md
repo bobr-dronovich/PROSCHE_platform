@@ -201,7 +201,7 @@ npm run prisma:seed
 ```env
 DATABASE_URL="postgresql://postgres:ВАШ_ПАРОЛЬ@localhost:5432/proshe_db?schema=public"
 JWT_SECRET="proshche-super-secret-key-2026-pm4-hexlet"
-PORT=5000
+PORT=3000
 PLATFORM_FEE_PERCENT=5
 ```
 
@@ -216,7 +216,7 @@ PLATFORM_FEE_PERCENT=5
 ### Способ 1: Через клавишу F5 в VS Code (самый простой)
 1. Просто **перетащи папку `proshche_platform` в VS Code** (или нажми `File` → `Open Folder...`).
 2. Нажми клавишу **`F5`** (или в левой панели выбери вкладку **«Запуск и отладка» / Run and Debug** и нажми зелёную кнопку Play).
-3. VS Code автоматически запустит сервер и сам откроет браузер на **http://localhost:5000**!
+3. VS Code автоматически запустит сервер и сам откроет браузер на **http://localhost:3000**!
 
 ### Способ 2: Через встроенный терминал VS Code
 1. Открой терминал в VS Code (сочетание клавиш ``Ctrl + ` `` или меню `Terminal` → `New Terminal`).
@@ -236,7 +236,7 @@ npm start
 ```bash
 npm run dev
 ```
-Запустит параллельно Express API (порт 5000) и Vite с Hot Module Replacement (порт 5173).
+Запустит параллельно Express API (порт 3000) и Vite с Hot Module Replacement (порт 5173).
 
 ---
 

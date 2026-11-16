@@ -8,7 +8,7 @@ const __dirname = path.dirname(__filename);
 
 console.log('====================================================');
 console.log('🛠️ Запуск проекта «ПРОЩЕ» в режиме разработки:');
-console.log('   📡 Backend API:   http://localhost:5000/api');
+console.log('   📡 Backend API:   http://localhost:3000/api');
 console.log('   ⚡ Frontend Vite: http://localhost:5173');
 console.log('====================================================');
 
@@ -17,6 +17,7 @@ const backend = spawn('npm', ['run', 'dev'], {
   cwd: path.join(__dirname, 'backend'),
   stdio: 'inherit',
   shell: true,
+  env: { ...process.env, PORT: '3000' },
 });
 
 // 2. Запуск Frontend
