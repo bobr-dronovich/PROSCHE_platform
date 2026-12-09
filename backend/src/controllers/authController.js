@@ -50,3 +50,27 @@ export const getMe = async (req, res, next) => {
     next(error);
   }
 };
+
+export const updateAvatar = async (req, res, next) => {
+  try {
+    if (!req.file) {
+      const error = new Error('Выберите файл аватара перед сохранением');
+      error.status = 400;
+      throw error;
+    }
+    const avatarUrl = `/uploads/${req.file.filename}`;
+    const user = await authService.updateUserAvatar(req.user.id, avatarUrl);
+    res.status(200).json({ success: true, message: 'Аватар обновлён', data: user });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const updateProfile = async (req, res, next) => {
+  try {
+    const user = await authService.updateUserProfile(req.user.id, req.body?.name);
+    res.status(200).json({ success: true, message: 'Ник обновлён', data: user });
+  } catch (error) {
+    next(error);
+  }
+};

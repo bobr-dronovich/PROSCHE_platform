@@ -6,7 +6,7 @@ import { requireRole } from '../middleware/roleMiddleware.js';
 const router = Router();
 
 // Создание отзыва доступно авторизованному клиенту
-router.post('/', requireAuth, reviewController.createReview);
+router.post('/', requireAuth, requireRole('USER'), reviewController.createReview);
 
 // Удаление отзыва (модерация) доступно только администратору
 router.delete('/:id', requireAuth, requireRole('ADMIN'), reviewController.deleteReview);

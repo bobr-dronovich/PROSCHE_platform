@@ -5,9 +5,25 @@ import { mockStore } from '../config/mockDb.js';
 import { logAction } from './auditService.js';
 
 const PLATFORM_FEE_PERCENT = Number(process.env.PLATFORM_FEE_PERCENT) || 5;
+const ORDER_STATUSES = ['DISCUSSING', 'IN_PROGRESS', 'APPROVED', 'AWAITING_PAYMENT', 'COMPLETED', 'CANCELLED'];
+const invalid = (message) => Object.assign(new Error(message), { status: 400 });
+const requireId = (value, label = 'ID заказа') => {
+  const id = Number(value);
+  if (!Number.isInteger(id) || id < 1) throw invalid(`${label} должен быть положительным целым числом`);
+  return id;
+};
 
 // 1. Получение списка заказов с фильтрацией и разграничением прав
 export const getOrders = async ({ status, search, limit = 20, page = 1 }, user) => {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100 || !Number.isInteger(page) || page < 1) {
+    throw invalid('Параметры page и limit должны быть целыми числами; limit: от 1 до 100');
+  }
+  if (status && !ORDER_STATUSES.includes(status)) throw invalid('Указан неизвестный статус заказа');
+  if (user.role === 'ADMIN') {
+    const error = new Error('Администратор не имеет доступа к заказам и чатам');
+    error.status = 403;
+    throw error;
+  }
   if (isPostgresAvailable) {
     try {
       const where = {};
@@ -50,7 +66,7 @@ export const getOrders = async ({ status, search, limit = 20, page = 1 }, user) 
 
       return { orders, total, page, totalPages: Math.ceil(total / limit) };
     } catch (err) {
-      // fallback
+      throw err;
     }
   }
 
@@ -99,7 +115,7 @@ export const getOrders = async ({ status, search, limit = 20, page = 1 }, user) 
 
 // 2. Получение заказа по ID со всеми связанными сущностями
 export const getOrderById = async (orderId, user) => {
-  const numId = Number(orderId);
+  const numId = requireId(orderId);
 
   if (isPostgresAvailable) {
     try {
@@ -126,7 +142,7 @@ export const getOrderById = async (orderId, user) => {
       });
 
       if (order) {
-        const isParticipant = order.clientId === user.id || order.designerId === user.id || user.role === 'ADMIN';
+        const isParticipant = order.clientId === user.id || order.designerId === user.id;
         if (!isParticipant) {
           const error = new Error('У вас нет прав для просмотра этого заказа');
           error.status = 403;
@@ -142,7 +158,7 @@ export const getOrderById = async (orderId, user) => {
         return order;
       }
     } catch (err) {
-      if (err.status) throw err;
+      throw err;
     }
   }
 
@@ -154,7 +170,7 @@ export const getOrderById = async (orderId, user) => {
     throw error;
   }
 
-  const isParticipant = order.clientId === user.id || order.designerId === user.id || user.role === 'ADMIN';
+  const isParticipant = order.clientId === user.id || order.designerId === user.id;
   if (!isParticipant) {
     const error = new Error('У вас нет прав для просмотра этого заказа');
     error.status = 403;
@@ -201,16 +217,25 @@ export const getOrderById = async (orderId, user) => {
 
 // 3. Создание нового заказа
 export const createOrder = async ({ title, description, designerId, price = 0 }, user) => {
-  if (!title || !designerId) {
-    const error = new Error('Укажите название проекта и ID дизайнера');
-    error.status = 400;
+  if (user.role !== 'USER') {
+    const error = new Error('Создавать проекты может только заказчик');
+    error.status = 403;
     throw error;
   }
-
-  const basePrice = Number(price) || 0;
+  if (typeof title !== 'string' || title.trim().length < 3 || title.trim().length > 120) {
+    throw invalid('Название проекта должно содержать от 3 до 120 символов');
+  }
+  if (description !== undefined && (typeof description !== 'string' || description.trim().length > 5000)) {
+    throw invalid('Описание должно быть строкой длиной не более 5000 символов');
+  }
+  const targetId = Number(designerId);
+  if (!Number.isInteger(targetId) || targetId < 1) throw invalid('Укажите корректный ID дизайнера');
+  const basePrice = Number(price);
+  if (!Number.isFinite(basePrice) || basePrice < 0 || basePrice > 100000000) {
+    throw invalid('Цена должна быть числом от 0 до 100000000');
+  }
   const serviceFee = (basePrice * PLATFORM_FEE_PERCENT) / 100;
   const totalAmount = basePrice + serviceFee;
-  const targetId = Number(designerId);
 
   if (isPostgresAvailable) {
     try {
@@ -256,7 +281,7 @@ export const createOrder = async ({ title, description, designerId, price = 0 },
       await logAction(user.id, 'ORDER_CREATED', `Создан заказ #${order.id} "${order.title}"`);
       return order;
     } catch (err) {
-      if (err.status) throw err;
+      throw err;
     }
   }
 
@@ -310,7 +335,38 @@ export const createOrder = async ({ title, description, designerId, price = 0 },
 
 // 4. Обновление заказа
 export const updateOrder = async (orderId, updateData, user) => {
-  const numId = Number(orderId);
+  const numId = requireId(orderId);
+  if (!updateData || typeof updateData !== 'object' || Array.isArray(updateData)) throw invalid('Тело запроса должно быть JSON-объектом');
+  const allowedKeys = new Set(['price', 'title', 'description', 'paymentMethod', 'status']);
+  if (Object.keys(updateData).some((key) => !allowedKeys.has(key))) throw invalid('Тело содержит неподдерживаемые поля');
+  if (updateData.status !== undefined && !ORDER_STATUSES.includes(updateData.status)) throw invalid('Указан неизвестный статус заказа');
+  if (updateData.status !== undefined) {
+    const userStatuses = ['APPROVED', 'CANCELLED'];
+    const designerStatuses = ['IN_PROGRESS', 'AWAITING_PAYMENT', 'CANCELLED'];
+    const permittedStatuses = user.role === 'USER' ? userStatuses : user.role === 'DESIGNER' ? designerStatuses : [];
+    if (!permittedStatuses.includes(updateData.status)) {
+      const error = new Error('Эту операцию со статусом не может выполнить ваша роль');
+      error.status = 403;
+      throw error;
+    }
+  }
+  if (updateData.price !== undefined && user.role !== 'DESIGNER') {
+    const error = new Error('Изменять цену заказа может только дизайнер');
+    error.status = 403;
+    throw error;
+  }
+  for (const field of ['title', 'description']) {
+    if (updateData[field] !== undefined && (typeof updateData[field] !== 'string' || !updateData[field].trim())) {
+      throw invalid(`Поле ${field} должно быть непустой строкой`);
+    }
+  }
+  if (updateData.price !== undefined && (!Number.isFinite(Number(updateData.price)) || Number(updateData.price) < 0 || Number(updateData.price) > 100000000)) {
+    throw invalid('Цена должна быть числом от 0 до 100000000');
+  }
+  if (updateData.paymentMethod !== undefined && (typeof updateData.paymentMethod !== 'string' || updateData.paymentMethod.length > 100)) {
+    throw invalid('Способ оплаты должен быть строкой длиной не более 100 символов');
+  }
+  if (Object.keys(updateData).length === 0) throw invalid('Передайте хотя бы одно поле для изменения');
 
   if (isPostgresAvailable) {
     try {
@@ -321,7 +377,7 @@ export const updateOrder = async (orderId, updateData, user) => {
         throw error;
       }
 
-      const isParticipant = order.clientId === user.id || order.designerId === user.id || user.role === 'ADMIN';
+      const isParticipant = order.clientId === user.id || order.designerId === user.id;
       if (!isParticipant) {
         const error = new Error('Недостаточно прав');
         error.status = 403;
@@ -329,7 +385,7 @@ export const updateOrder = async (orderId, updateData, user) => {
       }
 
       const dataToUpdate = {};
-      if (updateData.price !== undefined && (user.id === order.designerId || user.role === 'ADMIN')) {
+      if (updateData.price !== undefined && user.id === order.designerId) {
         const price = Number(updateData.price) || 0;
         const serviceFee = (price * PLATFORM_FEE_PERCENT) / 100;
         dataToUpdate.price = price;
@@ -372,7 +428,7 @@ export const updateOrder = async (orderId, updateData, user) => {
       await logAction(user.id, 'ORDER_UPDATED', `Обновлён заказ #${numId}`);
       return updated;
     } catch (err) {
-      if (err.status) throw err;
+      throw err;
     }
   }
 
@@ -384,13 +440,13 @@ export const updateOrder = async (orderId, updateData, user) => {
     throw error;
   }
 
-  if (order.clientId !== user.id && order.designerId !== user.id && user.role !== 'ADMIN') {
+  if (order.clientId !== user.id && order.designerId !== user.id) {
     const error = new Error('Недостаточно прав');
     error.status = 403;
     throw error;
   }
 
-  if (updateData.price !== undefined && (user.id === order.designerId || user.role === 'ADMIN')) {
+  if (updateData.price !== undefined && user.id === order.designerId) {
     const price = Number(updateData.price) || 0;
     order.price = price;
     order.serviceFee = (price * PLATFORM_FEE_PERCENT) / 100;
@@ -428,7 +484,7 @@ export const updateOrder = async (orderId, updateData, user) => {
 
 // 5. Удаление заказа
 export const deleteOrder = async (orderId, user) => {
-  const numId = Number(orderId);
+  const numId = requireId(orderId);
 
   if (isPostgresAvailable) {
     try {
@@ -438,7 +494,7 @@ export const deleteOrder = async (orderId, user) => {
         error.status = 404;
         throw error;
       }
-      const canDelete = user.role === 'ADMIN' || (order.clientId === user.id && order.paymentStatus === 'PENDING');
+      const canDelete = order.clientId === user.id && order.paymentStatus === 'PENDING';
       if (!canDelete) {
         const error = new Error('Оплаченные заказы удалять нельзя');
         error.status = 403;
@@ -448,7 +504,7 @@ export const deleteOrder = async (orderId, user) => {
       await logAction(user.id, 'ORDER_DELETED', `Удалён заказ #${numId}`);
       return { message: 'Заказ успешно удалён' };
     } catch (err) {
-      if (err.status) throw err;
+      throw err;
     }
   }
 
@@ -459,7 +515,7 @@ export const deleteOrder = async (orderId, user) => {
     throw error;
   }
   const order = mockStore.orders[idx];
-  const canDelete = user.role === 'ADMIN' || (order.clientId === user.id && order.paymentStatus === 'PENDING');
+  const canDelete = order.clientId === user.id && order.paymentStatus === 'PENDING';
   if (!canDelete) {
     const error = new Error('Оплаченные заказы удалять нельзя');
     error.status = 403;

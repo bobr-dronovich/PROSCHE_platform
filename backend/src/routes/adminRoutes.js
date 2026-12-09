@@ -10,6 +10,7 @@ router.use(requireAuth, requireRole('ADMIN'));
 
 router.get('/audit-logs', adminController.getAuditLogs);
 router.get('/users', adminController.getAllUsers);
+router.delete('/users/:id', adminController.deleteUser);
 router.get('/stats', adminController.getStats);
 
 export default router;

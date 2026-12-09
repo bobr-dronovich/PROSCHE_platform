@@ -62,14 +62,14 @@ export const ReviewModal = ({ order, onClose, onSubmitReview }) => {
                   <Star
                     className={`w-8 h-8 transition-colors ${
                       star <= (hoverRating || rating)
-                        ? 'fill-amber-400 text-amber-400'
-                        : 'text-neutral-700'
+                        ? 'fill-black text-black'
+                        : 'text-neutral-500'
                     }`}
                   />
                 </button>
               ))}
             </div>
-            <div className="text-xs font-mono text-amber-400 font-bold mt-2">
+            <div className="text-xs font-mono text-black font-bold mt-2">
               {rating} из 5 звёзд
             </div>
           </div>

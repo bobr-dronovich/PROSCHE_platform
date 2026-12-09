@@ -13,8 +13,26 @@ const sanitizeUser = (user) => {
 };
 
 export const registerUser = async ({ email, password, name, role = 'USER', ipAddress = null }) => {
-  if (!email || !password || !name) {
+  if (typeof email !== 'string' || typeof password !== 'string' || typeof name !== 'string') {
     const error = new Error('Заполните обязательные поля: email, пароль и имя');
+    error.status = 400;
+    throw error;
+  }
+
+  const normalizedEmail = email.trim().toLowerCase();
+  const normalizedName = name.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) || normalizedEmail.length > 254) {
+    const error = new Error('Укажите корректный email');
+    error.status = 400;
+    throw error;
+  }
+  if (password.length < 8 || Buffer.byteLength(password, 'utf8') > 72) {
+    const error = new Error('Пароль должен содержать не менее 8 символов и не более 72 байт');
+    error.status = 400;
+    throw error;
+  }
+  if (normalizedName.length < 2 || normalizedName.length > 80) {
+    const error = new Error('Имя должно содержать от 2 до 80 символов');
     error.status = 400;
     throw error;
   }
@@ -24,8 +42,6 @@ export const registerUser = async ({ email, password, name, role = 'USER', ipAdd
   if (role === 'DESIGNER' || role === 'designer') {
     assignedRole = 'DESIGNER';
   }
-
-  const normalizedEmail = email.toLowerCase().trim();
 
   // 1. Если PostgreSQL доступен, работаем через Prisma
   if (isPostgresAvailable) {
@@ -48,7 +64,7 @@ export const registerUser = async ({ email, password, name, role = 'USER', ipAdd
           data: {
             email: normalizedEmail,
             passwordHash,
-            name: name.trim(),
+            name: normalizedName,
             role: assignedRole,
           },
         });
@@ -58,8 +74,10 @@ export const registerUser = async ({ email, password, name, role = 'USER', ipAdd
             data: {
               userId: user.id,
               bio: 'Привет! Я веб-дизайнер на платформе ПРОЩЕ.',
-              bannerUrl: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1200&q=80',
+              bannerUrl: null,
               telegram: '@designer',
+              rating: 0.0,
+              reviewsCount: 0,
             },
           });
         }
@@ -77,7 +95,7 @@ export const registerUser = async ({ email, password, name, role = 'USER', ipAdd
 
       return { user: sanitizeUser(newUser), token };
     } catch (err) {
-      if (err.status) throw err;
+      throw err;
     }
   }
 
@@ -97,7 +115,7 @@ export const registerUser = async ({ email, password, name, role = 'USER', ipAdd
     id: newId,
     email: normalizedEmail,
     passwordHash,
-    name: name.trim(),
+    name: normalizedName,
     role: assignedRole,
     avatarUrl: null,
     createdAt: new Date(),
@@ -110,12 +128,12 @@ export const registerUser = async ({ email, password, name, role = 'USER', ipAdd
       id: mockStore.designerProfiles.length + 1,
       userId: newUser.id,
       bio: 'Привет! Я веб-дизайнер на платформе ПРОЩЕ.',
-      bannerUrl: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1200&q=80',
+      bannerUrl: null,
       telegram: '@designer',
       minBudget: 25000,
       hourlyRate: 3000,
       completedOrdersCount: 0,
-      rating: 5.0,
+      rating: 0.0,
       reviewsCount: 0,
       tagIds: [1, 2],
     });
@@ -134,13 +152,13 @@ export const registerUser = async ({ email, password, name, role = 'USER', ipAdd
 };
 
 export const loginUser = async ({ email, password, ipAddress = null }) => {
-  if (!email || !password) {
+  if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) {
     const error = new Error('Укажите email и пароль для входа');
     error.status = 400;
     throw error;
   }
 
-  const normalizedEmail = email.toLowerCase().trim();
+  const normalizedEmail = email.trim().toLowerCase();
 
   // 1. Попытка через Prisma PostgreSQL
   if (isPostgresAvailable) {
@@ -174,7 +192,7 @@ export const loginUser = async ({ email, password, ipAddress = null }) => {
         return { user: sanitizeUser(user), token };
       }
     } catch (err) {
-      if (err.status) throw err;
+      throw err;
     }
   }
 
@@ -236,7 +254,7 @@ export const getCurrentUser = async (userId) => {
       });
       if (user) return sanitizeUser(user);
     } catch (e) {
-      // fallback
+      throw e;
     }
   }
 
@@ -265,4 +283,54 @@ export const getCurrentUser = async (userId) => {
       designerOrders: mockStore.orders.filter((o) => o.designerId === user.id).length,
     },
   });
+};
+
+export const updateUserAvatar = async (userId, avatarUrl) => {
+  if (isPostgresAvailable) {
+    try {
+      const user = await prisma.user.update({ where: { id: userId }, data: { avatarUrl } });
+      await logAction(userId, 'AVATAR_UPDATED', `Обновлён аватар пользователя ${user.email}`);
+      return sanitizeUser(user);
+    } catch (error) {
+      throw error;
+    }
+  }
+
+  const user = mockStore.users.find((item) => item.id === userId);
+  if (!user) {
+    const error = new Error('Пользователь не найден');
+    error.status = 404;
+    throw error;
+  }
+  user.avatarUrl = avatarUrl;
+  await logAction(userId, 'AVATAR_UPDATED', `Обновлён аватар пользователя ${user.email}`);
+  return sanitizeUser(user);
+};
+
+export const updateUserProfile = async (userId, name) => {
+  const normalizedName = typeof name === 'string' ? name.trim() : '';
+  if (!normalizedName || normalizedName.length > 40) {
+    const error = new Error('Ник должен содержать от 1 до 40 символов');
+    error.status = 400;
+    throw error;
+  }
+
+  if (isPostgresAvailable) {
+    const user = await prisma.user.update({
+      where: { id: Number(userId) },
+      data: { name: normalizedName },
+    });
+    await logAction(user.id, 'PROFILE_NAME_UPDATED', `Обновлён ник пользователя ${user.email}`);
+    return sanitizeUser(user);
+  }
+
+  const user = mockStore.users.find((item) => item.id === Number(userId));
+  if (!user) {
+    const error = new Error('Пользователь не найден');
+    error.status = 404;
+    throw error;
+  }
+  user.name = normalizedName;
+  await logAction(user.id, 'PROFILE_NAME_UPDATED', `Обновлён ник пользователя ${user.email}`);
+  return sanitizeUser(user);
 };

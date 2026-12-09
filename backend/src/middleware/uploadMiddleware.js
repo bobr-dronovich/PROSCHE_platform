@@ -54,3 +54,35 @@ export const upload = multer({
     fileSize: 50 * 1024 * 1024, // макс. размер 50 МБ
   },
 });
+
+const chatImageFilter = (req, file, cb) => {
+  const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+  const allowedExtensions = ['.jpg', '.jpeg', '.png', '.webp'];
+  const ext = path.extname(file.originalname).toLowerCase();
+  if (allowedTypes.includes(file.mimetype) && allowedExtensions.includes(ext)) {
+    return cb(null, true);
+  }
+  cb(new Error('Для чата выберите изображение JPG, PNG или WEBP.'), false);
+};
+
+export const chatImageUpload = multer({
+  storage,
+  fileFilter: chatImageFilter,
+  limits: { fileSize: 8 * 1024 * 1024 },
+});
+
+const profileImageFilter = (req, file, cb) => {
+  const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+  const ext = path.extname(file.originalname).toLowerCase();
+  const allowedExtensions = ['.jpg', '.jpeg', '.png', '.webp'];
+  if (allowedTypes.includes(file.mimetype) && allowedExtensions.includes(ext)) {
+    return cb(null, true);
+  }
+  cb(new Error('Для профиля выберите изображение JPG, PNG или WEBP.'), false);
+};
+
+export const profileImageUpload = multer({
+  storage,
+  fileFilter: profileImageFilter,
+  limits: { fileSize: 8 * 1024 * 1024 },
+});

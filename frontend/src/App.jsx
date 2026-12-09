@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Navbar } from './components/Navbar.jsx';
 import { Hero } from './components/Hero.jsx';
 import { Catalog } from './components/Catalog.jsx';
@@ -24,7 +24,6 @@ export function App() {
 
   // Фильтры каталога
   const [selectedTagIds, setSelectedTagIds] = useState([]);
-  const [searchQuery, setSearchQuery] = useState('');
   const [minRating, setMinRating] = useState(0);
   const [maxBudget, setMaxBudget] = useState(150000);
 
@@ -35,6 +34,7 @@ export function App() {
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [activeOrderId, setActiveOrderId] = useState(null);
   const [payingOrder, setPayingOrder] = useState(null);
+  const designerRequestId = useRef(0);
   const [reviewingOrder, setReviewingOrder] = useState(null);
   const [isAdminOpen, setIsAdminOpen] = useState(false);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
@@ -50,14 +50,16 @@ export function App() {
   // 2. Загрузка дизайнеров при изменении фильтров
   useEffect(() => {
     loadDesigners();
-  }, [selectedTagIds, searchQuery, minRating, maxBudget]);
+  }, [selectedTagIds, minRating, maxBudget]);
 
   // 3. Загрузка заказов пользователя
   useEffect(() => {
-    if (currentUser) {
+    if (currentUser && currentUser.role !== 'ADMIN') {
       loadOrders();
     } else {
       setOrders([]);
+      setMessages([]);
+      setActiveOrderId(null);
     }
   }, [currentUser]);
 
@@ -68,19 +70,25 @@ export function App() {
     }
   }, [activeOrderId, currentUser]);
 
+  // Keep the chat in sync across the designer and client sessions. In
+  // particular, the client should receive a newly issued invoice without
+  // having to reload the page or reopen the chat.
+  useEffect(() => {
+    if (!isChatOpen || !activeOrderId || !currentUser) return undefined;
+    const refreshChat = () => loadMessages(activeOrderId);
+    const intervalId = window.setInterval(refreshChat, 4000);
+    return () => window.clearInterval(intervalId);
+  }, [isChatOpen, activeOrderId, currentUser]);
+
   const checkCurrentUser = async () => {
     const token = localStorage.getItem('proshche_token');
-    if (!token) {
-      // По умолчанию входим как клиент для комфортного ознакомления
-      handleSwitchUser('client');
-      return;
-    }
+    if (!token) return;
     try {
       const res = await apiRequest('/auth/me');
       setCurrentUser(res.data);
     } catch (err) {
       localStorage.removeItem('proshche_token');
-      handleSwitchUser('client');
+      setCurrentUser(null);
     }
   };
 
@@ -94,15 +102,17 @@ export function App() {
   };
 
   const loadDesigners = async () => {
+    const requestId = ++designerRequestId.current;
     try {
       const params = new URLSearchParams();
-      if (searchQuery) params.append('search', searchQuery);
       if (selectedTagIds.length > 0) params.append('tagIds', selectedTagIds.join(','));
       if (minRating > 0) params.append('minRating', minRating);
       if (maxBudget < 150000) params.append('maxBudget', maxBudget);
 
       const res = await apiRequest(`/designers?${params.toString()}`);
-      setDesigners(res.data?.designers || []);
+      if (requestId === designerRequestId.current) {
+        setDesigners(res.data?.designers || []);
+      }
     } catch (err) {
       console.error('Ошибка загрузки дизайнеров:', err);
     }
@@ -138,37 +148,16 @@ export function App() {
     );
   };
 
-  // Быстрый вход по демо-ролям
-  const handleSwitchUser = async (roleType) => {
-    let email = 'erzhan@proshe.club';
-    let password = 'password123';
-
-    if (roleType === 'designer') {
-      email = 'sofia@proshe.club';
-      password = 'password123';
-    } else if (roleType === 'admin') {
-      email = 'admin@proshe.club';
-      password = 'admin123';
-    }
-
-    try {
-      const res = await apiRequest('/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ email, password }),
-      });
-      localStorage.setItem('proshche_token', res.data.token);
-      setCurrentUser(res.data.user);
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
   const handleLogin = async ({ email, password }) => {
     const res = await apiRequest('/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     });
     localStorage.setItem('proshche_token', res.data.token);
+    setOrders([]);
+    setMessages([]);
+    setActiveOrderId(null);
+    setIsChatOpen(false);
     setCurrentUser(res.data.user);
   };
 
@@ -178,6 +167,10 @@ export function App() {
       body: JSON.stringify({ email, password, name, role }),
     });
     localStorage.setItem('proshche_token', res.data.token);
+    setOrders([]);
+    setMessages([]);
+    setActiveOrderId(null);
+    setIsChatOpen(false);
     setCurrentUser(res.data.user);
   };
 
@@ -186,6 +179,11 @@ export function App() {
     setCurrentUser(null);
     setOrders([]);
     setMessages([]);
+    setActiveOrderId(null);
+    setIsChatOpen(false);
+    setIsUserProfileOpen(false);
+    setSelectedDesignerId(null);
+    setIsEditingDesigner(false);
   };
 
   // Создание заказа заказчиком
@@ -203,15 +201,23 @@ export function App() {
   };
 
   // Отправка сообщения в чат
-  const handleSendMessage = async (orderId, content) => {
+  const handleSendMessage = async (orderId, content, imageFile) => {
     try {
+      let body = JSON.stringify({ content });
+      if (imageFile) {
+        body = new FormData();
+        body.append('content', content);
+        body.append('image', imageFile);
+      }
       const res = await apiRequest(`/chat/${orderId}/messages`, {
         method: 'POST',
-        body: JSON.stringify({ content }),
+        body,
       });
       setMessages((prev) => [...prev, res.data]);
+      return res.data;
     } catch (err) {
       console.error('Ошибка отправки:', err);
+      throw err;
     }
   };
 
@@ -232,10 +238,11 @@ export function App() {
       });
 
       // Обновляем заказ и добавляем сообщение
-      loadOrders();
-      loadMessages(orderId);
+      await Promise.all([loadOrders(), loadMessages(orderId)]);
+      return res.data;
     } catch (err) {
       console.error('Ошибка выставления счёта:', err);
+      throw err;
     }
   };
 
@@ -256,7 +263,7 @@ export function App() {
   // Проведение оплаты заказа
   const handleSuccessPayment = async (orderId, cardData) => {
     try {
-      await apiRequest(`/payments/orders/${orderId}/pay`, {
+      const res = await apiRequest(`/payments/orders/${orderId}/pay`, {
         method: 'POST',
         body: JSON.stringify(cardData),
       });
@@ -265,15 +272,17 @@ export function App() {
       await loadMessages(orderId);
       await loadDesigners();
 
-      const finishedOrder = orders.find((o) => o.id === orderId) || payingOrder;
+      const finishedOrder = orders.find((o) => Number(o.id) === Number(orderId)) || payingOrder;
       setPayingOrder(null);
 
       // Сразу открываем модалку отзыва по 5-звёздочной системе!
       setTimeout(() => {
         setReviewingOrder(finishedOrder);
       }, 500);
+      return res.data;
     } catch (err) {
       console.error('Ошибка оплаты:', err);
+      throw err;
     }
   };
 
@@ -294,32 +303,59 @@ export function App() {
   };
 
   // Сохранение настроек профиля дизайнера (в стиле X / Spotify)
-  const handleSaveDesignerProfile = async (formData) => {
+  const handleSaveDesignerProfile = async (formData, assets = {}) => {
     try {
+      const payload = new FormData();
+      payload.append('profile', JSON.stringify(formData));
+      if (assets.avatar) payload.append('avatar', assets.avatar);
+      if (assets.banner) payload.append('banner', assets.banner);
       const res = await apiRequest('/designers/profile', {
         method: 'PATCH',
-        body: JSON.stringify(formData),
+        body: payload,
       });
       setCurrentUser((prev) => ({
         ...prev,
         name: formData.name,
-        avatarUrl: formData.avatarUrl,
+        avatarUrl: res.data.avatarUrl,
         designerProfile: res.data,
       }));
       loadDesigners();
+      return res.data;
     } catch (err) {
       console.error('Ошибка сохранения профиля:', err);
+      throw err;
     }
+  };
+
+  const handleUpdateUserAvatar = async (file) => {
+    const payload = new FormData();
+    payload.append('avatar', file);
+    const res = await apiRequest('/auth/profile/avatar', { method: 'PATCH', body: payload });
+    setCurrentUser((prev) => ({ ...prev, ...res.data }));
+    return res.data;
+  };
+
+  const handleUpdateUserProfile = async (name) => {
+    const res = await apiRequest('/auth/profile', {
+      method: 'PATCH',
+      body: JSON.stringify({ name }),
+    });
+    setCurrentUser((prev) => ({ ...prev, ...res.data }));
+    return res.data;
   };
 
   // Загрузка детального профиля дизайнера для модального окна
   const [selectedDesignerData, setSelectedDesignerData] = useState(null);
+  const [selectedDesignerError, setSelectedDesignerError] = useState('');
   const loadSelectedDesigner = async (id) => {
+    setSelectedDesignerData(null);
+    setSelectedDesignerError('');
     try {
       const res = await apiRequest(`/designers/${id}`);
       setSelectedDesignerData(res.data);
     } catch (err) {
       console.error(err);
+      setSelectedDesignerError(err.message || 'Не удалось загрузить профиль дизайнера.');
     }
   };
 
@@ -337,7 +373,7 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0c0c0c] text-white flex flex-col justify-between selection:bg-white selection:text-black">
+    <div className="app-shell min-h-screen bg-white text-black flex flex-col justify-between selection:bg-black selection:text-white">
       {/* Навигационная панель */}
       <Navbar
         currentUser={currentUser}
@@ -346,12 +382,13 @@ export function App() {
           setIsAuthOpen(true);
         }}
         onLogout={handleLogout}
-        onSwitchUser={handleSwitchUser}
         onOpenAdmin={() => setIsAdminOpen(true)}
         onOpenProfile={() => {
           if (currentUser?.role === 'DESIGNER') {
+            setIsUserProfileOpen(false);
             setSelectedDesignerId(currentUser.id);
           } else {
+            setSelectedDesignerId(null);
             setIsUserProfileOpen(true);
           }
         }}
@@ -368,8 +405,6 @@ export function App() {
           tags={tags}
           selectedTagIds={selectedTagIds}
           onToggleTag={handleToggleTag}
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
           minRating={minRating}
           onMinRatingChange={setMinRating}
           maxBudget={maxBudget}
@@ -386,7 +421,7 @@ export function App() {
       <Footer />
 
       {/* Сквозной плавающий чат (доступен на любой странице!) */}
-      <FloatingChat
+      {currentUser?.role !== 'ADMIN' && <FloatingChat
         isOpen={isChatOpen}
         onToggle={() => setIsChatOpen(!isChatOpen)}
         currentUser={currentUser}
@@ -399,9 +434,12 @@ export function App() {
         messages={messages}
         onSendMessage={handleSendMessage}
         onRequestPayment={handleRequestPayment}
-        onOpenPaymentModal={(order) => setPayingOrder(order)}
+        onOpenPaymentModal={(order) => {
+          setPayingOrder(order);
+          setIsChatOpen(false);
+        }}
         onUpdateStatus={handleUpdateStatus}
-      />
+      />}
 
       {/* Модальное окно просмотра профиля дизайнера в стиле X / Spotify */}
       {selectedDesignerData && (
@@ -418,6 +456,17 @@ export function App() {
             setIsEditingDesigner(true);
           }}
         />
+      )}
+      {selectedDesignerError && selectedDesignerId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 text-black">
+            <p className="mb-5">{selectedDesignerError}</p>
+            <div className="flex justify-end gap-3">
+              <button className="rounded-full px-5 py-2 text-neutral-600" onClick={() => { setSelectedDesignerId(null); setSelectedDesignerError(''); }}>Закрыть</button>
+              <button className="rounded-full bg-black px-5 py-2 text-white" onClick={() => loadSelectedDesigner(selectedDesignerId)}>Повторить</button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Редактор профиля дизайнера */}
@@ -440,11 +489,14 @@ export function App() {
         />
       )}
 
-      {/* Модальное окно безопасной оплаты с тестовыми реквизитами карты */}
+      {/* Окно статуса подключения оплаты */}
       {payingOrder && (
         <PaymentModal
           order={payingOrder}
-          onClose={() => setPayingOrder(null)}
+          onClose={() => {
+            setPayingOrder(null);
+            setIsChatOpen(true);
+          }}
           onSuccessPayment={handleSuccessPayment}
         />
       )}
@@ -459,7 +511,7 @@ export function App() {
       )}
 
       {/* Административная панель */}
-      {isAdminOpen && <AdminViewModal onClose={() => setIsAdminOpen(false)} />}
+      {isAdminOpen && <AdminViewModal currentUser={currentUser} onClose={() => setIsAdminOpen(false)} />}
 
       {/* Модальное окно авторизации */}
       {isAuthOpen && (
@@ -472,11 +524,13 @@ export function App() {
       )}
 
       {/* Личный кабинет заказчика */}
-      {isUserProfileOpen && (
+      {isUserProfileOpen && currentUser?.role !== 'ADMIN' && (
         <UserProfileModal
           currentUser={currentUser}
           orders={orders}
           onClose={() => setIsUserProfileOpen(false)}
+          onUpdateAvatar={handleUpdateUserAvatar}
+          onUpdateProfile={handleUpdateUserProfile}
           onOpenChatWithOrder={(orderId) => {
             setActiveOrderId(orderId);
             setIsChatOpen(true);

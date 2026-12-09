@@ -2,12 +2,14 @@ import React, { useState, useEffect } from 'react';
 import { X, Shield, Activity, Users, DollarSign, Trash2, CheckCircle, AlertTriangle } from 'lucide-react';
 import { apiRequest } from '../api/client.js';
 
-export const AdminViewModal = ({ onClose, onReviewDeleted }) => {
+export const AdminViewModal = ({ onClose, currentUser }) => {
   const [activeTab, setActiveTab] = useState('logs'); // logs | stats | users
   const [stats, setStats] = useState(null);
   const [logs, setLogs] = useState([]);
   const [users, setUsers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [deletingUserId, setDeletingUserId] = useState(null);
+  const [userActionError, setUserActionError] = useState('');
 
   useEffect(() => {
     loadAdminData();
@@ -29,6 +31,23 @@ export const AdminViewModal = ({ onClose, onReviewDeleted }) => {
       console.error(err);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleDeleteUser = async (user) => {
+    const confirmed = window.confirm(
+      `Удалить аккаунт «${user.name}»? Связанные проекты, сообщения и отзывы тоже будут удалены. Это действие нельзя отменить.`
+    );
+    if (!confirmed) return;
+    setDeletingUserId(user.id);
+    setUserActionError('');
+    try {
+      await apiRequest(`/admin/users/${user.id}`, { method: 'DELETE' });
+      await loadAdminData();
+    } catch (error) {
+      setUserActionError(error.message || 'Не удалось удалить аккаунт');
+    } finally {
+      setDeletingUserId(null);
     }
   };
 
@@ -172,6 +191,7 @@ export const AdminViewModal = ({ onClose, onReviewDeleted }) => {
               <div className="text-xs text-neutral-400 font-mono mb-2">
                 Зарегистрированные пользователи:
               </div>
+              {userActionError && <p role="alert" className="rounded-xl bg-red-950/50 px-3 py-2 text-xs text-red-300">{userActionError}</p>}
               <div className="divide-y divide-neutral-900 border border-neutral-800 rounded-2xl overflow-hidden bg-neutral-900/30">
                 {users.map((u) => (
                   <div key={u.id} className="p-3.5 flex items-center justify-between text-xs">
@@ -199,6 +219,16 @@ export const AdminViewModal = ({ onClose, onReviewDeleted }) => {
                       >
                         {u.role}
                       </span>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteUser(u)}
+                        disabled={u.id === currentUser?.id || deletingUserId === u.id}
+                        title={u.id === currentUser?.id ? 'Нельзя удалить свой аккаунт' : 'Удалить аккаунт'}
+                        aria-label={`Удалить аккаунт ${u.name}`}
+                        className="rounded-xl p-2 text-neutral-500 transition-colors hover:bg-red-950 hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-30"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
                     </div>
                   </div>
                 ))}

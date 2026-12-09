@@ -31,7 +31,7 @@ export const getAllUsers = async (req, res, next) => {
         });
         return res.status(200).json({ success: true, data: users });
       } catch (e) {
-        // fallback
+        throw e;
       }
     }
 
@@ -49,6 +49,60 @@ export const getAllUsers = async (req, res, next) => {
     }));
 
     res.status(200).json({ success: true, data: users });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const deleteUser = async (req, res, next) => {
+  try {
+    const userId = Number(req.params.id);
+    if (!Number.isInteger(userId) || userId <= 0) {
+      const error = new Error('Укажите корректный ID аккаунта');
+      error.status = 400;
+      throw error;
+    }
+    if (userId === req.user.id) {
+      const error = new Error('Нельзя удалить свой аккаунт администратора');
+      error.status = 400;
+      throw error;
+    }
+
+    if (isPostgresAvailable) {
+      const target = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, email: true, name: true } });
+      if (!target) {
+        const error = new Error('Аккаунт не найден');
+        error.status = 404;
+        throw error;
+      }
+      await prisma.$transaction(async (tx) => {
+        await tx.order.deleteMany({
+          where: { OR: [{ clientId: userId }, { designerId: userId }] },
+        });
+        await tx.user.delete({ where: { id: userId } });
+      });
+      await auditService.logAction(req.user.id, 'USER_DELETED', `Удалён аккаунт ${target.email} (${target.name}, ID ${target.id})`);
+      return res.status(200).json({ success: true, message: 'Аккаунт и связанные проекты удалены' });
+    }
+
+    const targetIndex = mockStore.users.findIndex((user) => user.id === userId);
+    if (targetIndex < 0) {
+      const error = new Error('Аккаунт не найден');
+      error.status = 404;
+      throw error;
+    }
+    const [target] = mockStore.users.splice(targetIndex, 1);
+    const relatedOrderIds = new Set(mockStore.orders
+      .filter((order) => order.clientId === userId || order.designerId === userId)
+      .map((order) => order.id));
+    mockStore.orders = mockStore.orders.filter((order) => !relatedOrderIds.has(order.id));
+    mockStore.messages = mockStore.messages.filter((message) => !relatedOrderIds.has(message.orderId) && message.senderId !== userId);
+    mockStore.orderFiles = mockStore.orderFiles.filter((file) => !relatedOrderIds.has(file.orderId));
+    mockStore.reviews = mockStore.reviews.filter((review) => review.authorId !== userId && review.designerId !== userId);
+    mockStore.designerProfiles = mockStore.designerProfiles.filter((profile) => profile.userId !== userId);
+    mockStore.auditLogs.forEach((log) => { if (log.userId === userId) log.userId = null; });
+    await auditService.logAction(req.user.id, 'USER_DELETED', `Удалён аккаунт ${target.email} (${target.name}, ID ${target.id})`);
+    return res.status(200).json({ success: true, message: 'Аккаунт и связанные проекты удалены' });
   } catch (error) {
     next(error);
   }
@@ -88,7 +142,7 @@ export const getStats = async (req, res, next) => {
           },
         });
       } catch (e) {
-        // fallback
+        throw e;
       }
     }
 

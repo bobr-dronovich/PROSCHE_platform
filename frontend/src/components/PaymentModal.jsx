@@ -1,133 +1,72 @@
 import React, { useState } from 'react';
-import { X, CreditCard, ShieldCheck, Lock, CheckCircle, Info } from 'lucide-react';
+import { X, CreditCard, ShieldCheck, Lock, Info } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
 export const PaymentModal = ({ order, onClose, onSuccessPayment }) => {
   const [isProcessing, setIsProcessing] = useState(false);
-  const [cardData, setCardData] = useState({
-    number: '4242 4242 4242 4242',
-    holder: 'VALENTIN KONDRATEV',
-    expiry: '12/28',
-    cvv: '777',
-  });
+  const [paymentError, setPaymentError] = useState('');
+  const basePrice = Number(order?.price) || 0;
+  const serviceFee = Number(order?.serviceFee) || Math.round(basePrice * 0.05);
+  const totalAmount = Number(order?.totalAmount) || basePrice + serviceFee;
 
-  const basePrice = order?.price || 50000;
-  const serviceFee = order?.serviceFee || Math.round(basePrice * 0.05);
-  const totalAmount = order?.totalAmount || basePrice + serviceFee;
-
-  const handlePay = async (e) => {
-    e.preventDefault();
+  const handlePay = async () => {
     setIsProcessing(true);
-
+    setPaymentError('');
     try {
-      // Имитируем проведение оплаты через шлюз
-      await new Promise((resolve) => setTimeout(resolve, 800));
-
-      // Запуск праздничного конфетти
-      confetti({
-        particleCount: 90,
-        spread: 60,
-        origin: { y: 0.6 },
-      });
-
-      await onSuccessPayment(order.id, cardData);
-    } catch (err) {
-      console.error(err);
+      await onSuccessPayment(order.id, { demo: true });
+      confetti({ particleCount: 70, spread: 55, origin: { y: 0.65 } });
+    } catch (error) {
+      setPaymentError(error.message || 'Не удалось провести учебную оплату. Попробуйте ещё раз.');
     } finally {
       setIsProcessing(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
-      <div className="relative w-full max-w-lg bg-neutral-950 border border-neutral-800 rounded-3xl overflow-hidden shadow-2xl">
-        {/* Шапка модалки */}
-        <div className="p-6 border-b border-neutral-800 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="p-2 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-emerald-400">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
+    <div id="payment-modal-root" className="payment-modal fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4">
+      <div className="w-full max-w-lg overflow-hidden rounded-3xl bg-white text-black shadow-2xl">
+        <header className="flex items-center justify-between border-b border-neutral-200 p-6">
+          <div className="flex items-center gap-3">
+            <ShieldCheck className="h-6 w-6" />
             <div>
-              <h3 className="text-base font-bold text-white uppercase tracking-tight">
-                Безопасная оплата проекта
-              </h3>
-              <p className="text-xs text-neutral-400 font-mono">Заказ #{order?.id}: {order?.title}</p>
+              <h2 className="font-bold uppercase">Учебная оплата проекта</h2>
+              <p className="text-sm text-neutral-600">Заказ #{order?.id}: {order?.title}</p>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="p-2 text-neutral-400 hover:text-white rounded-full transition-colors cursor-pointer"
-          >
-            <X className="w-5 h-5" />
+          <button onClick={onClose} aria-label="Закрыть" className="rounded-full p-2 text-neutral-600 hover:bg-neutral-100 hover:text-black"><X className="h-5 w-5" /></button>
+        </header>
+
+        <div className="space-y-5 p-6">
+          <section className="space-y-3 rounded-2xl bg-[#f4f4f4] p-4 text-sm">
+            <div className="flex justify-between"><span>Стоимость работы</span><span>{basePrice.toLocaleString()} ₸</span></div>
+            <div className="flex justify-between text-neutral-600"><span>Комиссия платформы (5%)</span><span>+{serviceFee.toLocaleString()} ₸</span></div>
+            <div className="flex justify-between border-t border-neutral-300 pt-3 text-base font-bold"><span>Итого</span><span>{totalAmount.toLocaleString()} ₸</span></div>
+          </section>
+
+          <section className="payment-card flex h-44 flex-col justify-between rounded-2xl bg-[#111] p-5 text-white">
+            <div className="flex items-start justify-between">
+              <span className="text-xs uppercase tracking-widest text-neutral-300">Тестовая карта · оплата демо</span>
+              <CreditCard className="h-6 w-6" />
+            </div>
+            <div className="font-mono text-xl tracking-widest">4242 4242 4242 4242</div>
+            <div className="flex justify-between font-mono text-xs">
+              <span>DEMO USER</span><span>12/28 · CVV 777</span>
+            </div>
+          </section>
+
+          <p className="flex gap-2 rounded-2xl border border-neutral-200 p-3 text-sm text-neutral-700">
+            <Info className="h-5 w-5 shrink-0" />
+            Это учебная симуляция: деньги не списываются. После подтверждения заказ станет завершённым, а файлы откроются.
+          </p>
+
+          {paymentError && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800">{paymentError}</p>}
+
+          <button type="button" onClick={handlePay} disabled={isProcessing} className="payment-confirm-button flex w-full items-center justify-center gap-2 rounded-full bg-black py-4 font-semibold text-white hover:bg-neutral-800 disabled:opacity-60">
+            <Lock className="h-4 w-4" />
+            {isProcessing ? 'Подтверждаем…' : `Подтвердить ${totalAmount.toLocaleString()} ₸`}
           </button>
+          <button type="button" onClick={onClose} className="w-full py-1 text-sm text-neutral-600 hover:text-black">Отмена</button>
         </div>
-
-        <form onSubmit={handlePay} className="p-6 space-y-6">
-          {/* Детализация суммы и комиссии 5% */}
-          <div className="p-4 bg-neutral-900 border border-neutral-800 rounded-2xl space-y-2 text-xs font-mono">
-            <div className="flex justify-between text-neutral-400">
-              <span>Стоимость работы дизайнера:</span>
-              <span className="text-white font-medium">{basePrice.toLocaleString()} ₸</span>
-            </div>
-            <div className="flex justify-between text-neutral-400">
-              <span>Комиссия платформы (5%):</span>
-              <span className="text-emerald-400 font-medium">+{serviceFee.toLocaleString()} ₸</span>
-            </div>
-            <div className="flex justify-between text-sm font-bold text-white pt-2 border-t border-neutral-800">
-              <span>Итого к списанию:</span>
-              <span className="text-base text-white">{totalAmount.toLocaleString()} ₸</span>
-            </div>
-          </div>
-
-          {/* Визуальная банковская карта (тестовые реквизиты) */}
-          <div className="relative h-44 rounded-2xl p-5 bg-gradient-to-tr from-neutral-900 via-neutral-800 to-neutral-900 border border-neutral-700 shadow-xl flex flex-col justify-between overflow-hidden">
-            <div className="flex justify-between items-start">
-              <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400">
-                Тестовая карта разработчика (Demo)
-              </span>
-              <CreditCard className="w-6 h-6 text-white" />
-            </div>
-
-            <div className="font-mono text-lg text-white tracking-widest">
-              {cardData.number}
-            </div>
-
-            <div className="flex justify-between items-end text-xs font-mono">
-              <div>
-                <div className="text-[9px] uppercase text-neutral-500">Владелец</div>
-                <div className="text-white">{cardData.holder}</div>
-              </div>
-              <div>
-                <div className="text-[9px] uppercase text-neutral-500">Срок</div>
-                <div className="text-white">{cardData.expiry}</div>
-              </div>
-            </div>
-          </div>
-
-          {/* Поясняющая подсказка по подключению реальной оплаты */}
-          <div className="p-3 bg-blue-500/10 border border-blue-500/20 rounded-xl text-xs text-blue-300 flex items-start gap-2">
-            <Info className="w-4 h-4 shrink-0 mt-0.5" />
-            <div>
-              <span className="font-semibold">Для курсовой работы:</span> Реквизиты тестовой карты
-              уже предзаполнены. Архитектура сервиса в backend (<code className="text-white">paymentService.js</code>)
-              готова к подключению боевого шлюза (YooKassa, Stripe, Kaspi Pay) через замену одного метода.
-            </div>
-          </div>
-
-          {/* Кнопка подтверждения */}
-          <button
-            type="submit"
-            disabled={isProcessing}
-            className="w-full py-4 bg-white hover:bg-neutral-200 text-black text-xs font-bold uppercase rounded-xl transition-transform active:scale-95 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shadow-[0_0_25px_rgba(255,255,255,0.25)]"
-          >
-            <Lock className="w-4 h-4" />
-            <span>
-              {isProcessing
-                ? 'Обработка транзакции...'
-                : `Оплатить ${totalAmount.toLocaleString()} ₸`}
-            </span>
-          </button>
-        </form>
       </div>
     </div>
   );

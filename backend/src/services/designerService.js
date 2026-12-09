@@ -3,7 +3,20 @@ import { prisma, isPostgresAvailable } from '../config/db.js';
 import { mockStore } from '../config/mockDb.js';
 import { logAction } from './auditService.js';
 
-export const getDesigners = async ({ search, tagIds, minRating, maxBudget, limit = 20, page = 1 }) => {
+export const getDesigners = async ({ tagIds, minRating, maxBudget, limit = 20, page = 1 }) => {
+  const badRequest = (message) => Object.assign(new Error(message), { status: 400 });
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100 || !Number.isInteger(page) || page < 1) {
+    throw badRequest('Параметры page и limit должны быть целыми числами; limit: от 1 до 100');
+  }
+  if (minRating !== undefined && minRating !== '' && (!Number.isFinite(Number(minRating)) || Number(minRating) < 0 || Number(minRating) > 5)) {
+    throw badRequest('minRating должен быть числом от 0 до 5');
+  }
+  if (maxBudget !== undefined && maxBudget !== '' && (!Number.isFinite(Number(maxBudget)) || Number(maxBudget) < 0)) {
+    throw badRequest('maxBudget должен быть неотрицательным числом');
+  }
+  const parsedTagIds = tagIds === undefined || tagIds === '' ? [] : (Array.isArray(tagIds) ? tagIds : String(tagIds).split(',')).map(Number);
+  if (parsedTagIds.some((id) => !Number.isInteger(id) || id < 1)) throw badRequest('tagIds должны содержать положительные целые числа');
+
   if (isPostgresAvailable) {
     try {
       const where = { role: 'DESIGNER', designerProfile: { isNot: null } };
@@ -12,17 +25,9 @@ export const getDesigners = async ({ search, tagIds, minRating, maxBudget, limit
       if (maxBudget) profileWhere.minBudget = { lte: Number(maxBudget) };
 
       if (tagIds && tagIds.length > 0) {
-        const parsed = Array.isArray(tagIds) ? tagIds.map(Number) : String(tagIds).split(',').map(Number);
-        profileWhere.tags = { some: { tagId: { in: parsed } } };
+        profileWhere.tags = { some: { tagId: { in: parsedTagIds } } };
       }
       where.designerProfile = profileWhere;
-
-      if (search) {
-        where.OR = [
-          { name: { contains: search, mode: 'insensitive' } },
-          { designerProfile: { bio: { contains: search, mode: 'insensitive' } } },
-        ];
-      }
 
       const skip = (page - 1) * limit;
       const [designers, total] = await Promise.all([
@@ -46,12 +51,12 @@ export const getDesigners = async ({ search, tagIds, minRating, maxBudget, limit
       ]);
       return { designers, total, page, totalPages: Math.ceil(total / limit) };
     } catch (e) {
-      // fallback
+      throw e;
     }
   }
 
   // Fallback Mock Store
-  const parsedTagIds = tagIds ? (Array.isArray(tagIds) ? tagIds.map(Number) : String(tagIds).split(',').map(Number)) : null;
+  const parsedTagFilter = parsedTagIds.length > 0 ? parsedTagIds : null;
 
   let filtered = mockStore.users.filter((u) => {
     if (u.role !== 'DESIGNER') return false;
@@ -60,13 +65,9 @@ export const getDesigners = async ({ search, tagIds, minRating, maxBudget, limit
 
     if (minRating && profile.rating < Number(minRating)) return false;
     if (maxBudget && profile.minBudget > Number(maxBudget)) return false;
-    if (parsedTagIds && parsedTagIds.length > 0) {
-      const hasAnyTag = parsedTagIds.some((tId) => (profile.tagIds || []).includes(tId));
+    if (parsedTagFilter) {
+      const hasAnyTag = parsedTagFilter.some((tId) => (profile.tagIds || []).includes(tId));
       if (!hasAnyTag) return false;
-    }
-    if (search) {
-      const s = search.toLowerCase();
-      if (!u.name.toLowerCase().includes(s) && !(profile.bio || '').toLowerCase().includes(s)) return false;
     }
     return true;
   });
@@ -97,6 +98,11 @@ export const getDesigners = async ({ search, tagIds, minRating, maxBudget, limit
 
 export const getDesignerById = async (designerId) => {
   const numId = Number(designerId);
+  if (!Number.isInteger(numId) || numId < 1) {
+    const error = new Error('ID дизайнера должен быть положительным целым числом');
+    error.status = 400;
+    throw error;
+  }
 
   if (isPostgresAvailable) {
     try {
@@ -122,7 +128,7 @@ export const getDesignerById = async (designerId) => {
       });
       if (designer) return designer;
     } catch (e) {
-      // fallback
+      throw e;
     }
   }
 
@@ -171,6 +177,15 @@ export const getDesignerById = async (designerId) => {
 };
 
 export const updateDesignerProfile = async (userId, data) => {
+  if (data.name !== undefined) {
+    const name = typeof data.name === 'string' ? data.name.trim() : '';
+    if (!name || name.length > 40) {
+      const error = new Error('Ник должен содержать от 1 до 40 символов');
+      error.status = 400;
+      throw error;
+    }
+    data.name = name;
+  }
   if (isPostgresAvailable) {
     try {
       const user = await prisma.user.findUnique({ where: { id: userId }, include: { designerProfile: true } });
@@ -180,18 +195,25 @@ export const updateDesignerProfile = async (userId, data) => {
         throw error;
       }
 
-      if (data.name || data.avatarUrl) {
-        await prisma.user.update({
+      let avatarUrl = user.avatarUrl;
+      if (data.name !== undefined || data.avatarUrl !== undefined) {
+        const updatedUser = await prisma.user.update({
           where: { id: userId },
-          data: { name: data.name?.trim(), avatarUrl: data.avatarUrl },
+          data: {
+            ...(data.name !== undefined ? { name: data.name.trim() } : {}),
+            ...(data.avatarUrl !== undefined ? { avatarUrl: data.avatarUrl || null } : {}),
+          },
         });
+        avatarUrl = updatedUser.avatarUrl;
       }
 
       const profileFields = ['bio', 'bannerUrl', 'telegram', 'behance', 'dribbble', 'github', 'vk', 'instagram', 'website', 'minBudget', 'hourlyRate'];
       const profileData = {};
       for (const field of profileFields) {
         if (data[field] !== undefined) {
-          profileData[field] = (field === 'minBudget' || field === 'hourlyRate') ? Number(data[field]) : data[field];
+          profileData[field] = (field === 'minBudget' || field === 'hourlyRate')
+            ? Number(data[field])
+            : field === 'bannerUrl' && data[field] === '' ? null : data[field];
         }
       }
 
@@ -210,9 +232,9 @@ export const updateDesignerProfile = async (userId, data) => {
         include: { tags: { include: { tag: true } } },
       });
       await logAction(userId, 'PROFILE_UPDATED', `Дизайнер ${user.name} обновил профиль`);
-      return updated;
+      return { ...updated, avatarUrl };
     } catch (e) {
-      if (e.status) throw e;
+      throw e;
     }
   }
 
@@ -224,18 +246,18 @@ export const updateDesignerProfile = async (userId, data) => {
     throw error;
   }
 
-  if (data.name) user.name = data.name.trim();
-  if (data.avatarUrl) user.avatarUrl = data.avatarUrl;
+  if (data.name !== undefined) user.name = data.name.trim();
+  if (data.avatarUrl !== undefined) user.avatarUrl = data.avatarUrl || null;
 
   let profile = mockStore.designerProfiles.find((dp) => dp.userId === userId);
   if (!profile) {
-    profile = { id: mockStore.designerProfiles.length + 1, userId, rating: 5.0, reviewsCount: 0, completedOrdersCount: 0 };
+    profile = { id: mockStore.designerProfiles.length + 1, userId, rating: 0.0, reviewsCount: 0, completedOrdersCount: 0 };
     mockStore.designerProfiles.push(profile);
   }
 
   const fields = ['bio', 'bannerUrl', 'telegram', 'behance', 'dribbble', 'github', 'vk', 'instagram', 'website'];
   for (const f of fields) {
-    if (data[f] !== undefined) profile[f] = data[f];
+    if (data[f] !== undefined) profile[f] = f === 'bannerUrl' && data[f] === '' ? null : data[f];
   }
   if (data.minBudget !== undefined) profile.minBudget = Number(data.minBudget);
   if (data.hourlyRate !== undefined) profile.hourlyRate = Number(data.hourlyRate);
@@ -246,5 +268,5 @@ export const updateDesignerProfile = async (userId, data) => {
   const tags = (profile.tagIds || []).map((tId) => ({ tag: mockStore.tags.find((t) => t.id === tId) }));
   await logAction(userId, 'PROFILE_UPDATED', `Дизайнер ${user.name} обновил профиль`);
 
-  return { ...profile, tags };
+  return { ...profile, tags, avatarUrl: user.avatarUrl };
 };

@@ -1,5 +1,9 @@
-// Контроллер оплаты и демонстрационных данных карт
+// Контроллер оплаты
 import * as paymentService from '../services/paymentService.js';
+
+export const getDemoCard = (_req, res) => {
+  res.status(200).json({ success: true, data: paymentService.DEMO_CARD });
+};
 
 export const payOrder = async (req, res, next) => {
   try {
@@ -8,17 +12,6 @@ export const payOrder = async (req, res, next) => {
       success: true,
       message: result.message,
       data: result,
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-
-export const getDemoCard = async (req, res, next) => {
-  try {
-    res.status(200).json({
-      success: true,
-      data: paymentService.DEMO_CARD,
     });
   } catch (error) {
     next(error);

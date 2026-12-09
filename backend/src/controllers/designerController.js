@@ -3,9 +3,8 @@ import * as designerService from '../services/designerService.js';
 
 export const getDesigners = async (req, res, next) => {
   try {
-    const { search, tagIds, minRating, maxBudget, limit, page } = req.query;
+    const { tagIds, minRating, maxBudget, limit, page } = req.query;
     const result = await designerService.getDesigners({
-      search,
       tagIds,
       minRating,
       maxBudget,
@@ -36,7 +35,23 @@ export const getDesignerById = async (req, res, next) => {
 
 export const updateProfile = async (req, res, next) => {
   try {
-    const updated = await designerService.updateDesignerProfile(req.user.id, req.body);
+    let profileData = req.body;
+    if (req.body.profile) {
+      try {
+        profileData = JSON.parse(req.body.profile);
+      } catch {
+        const error = new Error('Не удалось прочитать данные профиля');
+        error.status = 400;
+        throw error;
+      }
+    }
+    if (req.files?.avatar?.[0]) {
+      profileData = { ...profileData, avatarUrl: `/uploads/${req.files.avatar[0].filename}` };
+    }
+    if (req.files?.banner?.[0]) {
+      profileData = { ...profileData, bannerUrl: `/uploads/${req.files.banner[0].filename}` };
+    }
+    const updated = await designerService.updateDesignerProfile(req.user.id, profileData);
     res.status(200).json({
       success: true,
       message: 'Профиль успешно сохранён',

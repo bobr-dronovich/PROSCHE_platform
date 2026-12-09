@@ -9,7 +9,10 @@ const PORT = process.env.PORT || 3000;
 
 const startServer = async () => {
   // Проверяем подключение к базе данных
-  await checkDbConnection();
+  const isDatabaseReady = await checkDbConnection();
+  if (!isDatabaseReady) {
+    throw new Error('PostgreSQL недоступен. Исправьте DATABASE_URL в backend/.env и запустите сервер снова.');
+  }
 
   app.listen(PORT, () => {
     console.log(`====================================================`);
@@ -20,4 +23,7 @@ const startServer = async () => {
   });
 };
 
-startServer();
+startServer().catch((error) => {
+  console.error(`⛔ ${error.message}`);
+  process.exitCode = 1;
+});

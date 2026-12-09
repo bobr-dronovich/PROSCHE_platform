@@ -33,13 +33,7 @@ export const requireAuth = async (req, res, next) => {
         },
       });
     } catch (dbErr) {
-      // Если БД временно недоступна, используем данные из токена
-      user = {
-        id: decoded.id,
-        email: decoded.email,
-        name: decoded.name,
-        role: decoded.role,
-      };
+      return next(dbErr);
     }
 
     if (!user) {

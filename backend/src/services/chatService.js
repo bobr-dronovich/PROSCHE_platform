@@ -17,7 +17,7 @@ export const getChatMessages = async (orderId, user) => {
         error.status = 404;
         throw error;
       }
-      if (order.clientId !== user.id && order.designerId !== user.id && user.role !== 'ADMIN') {
+      if (order.clientId !== user.id && order.designerId !== user.id) {
         const error = new Error('Нет доступа к чату');
         error.status = 403;
         throw error;
@@ -28,7 +28,7 @@ export const getChatMessages = async (orderId, user) => {
         include: { sender: { select: { id: true, name: true, role: true, avatarUrl: true } } },
       });
     } catch (e) {
-      if (e.status) throw e;
+      throw e;
     }
   }
 
@@ -39,7 +39,7 @@ export const getChatMessages = async (orderId, user) => {
     error.status = 404;
     throw error;
   }
-  if (order.clientId !== user.id && order.designerId !== user.id && user.role !== 'ADMIN') {
+  if (order.clientId !== user.id && order.designerId !== user.id) {
     const error = new Error('Нет доступа к чату');
     error.status = 403;
     throw error;
@@ -56,10 +56,11 @@ export const getChatMessages = async (orderId, user) => {
     });
 };
 
-export const sendMessage = async (orderId, content, user) => {
+export const sendMessage = async (orderId, content, user, image = null) => {
   const numId = Number(orderId);
-  if (!content || !content.trim()) {
-    const error = new Error('Сообщение не может быть пустым');
+  const normalizedContent = typeof content === 'string' ? content.trim() : '';
+  if (!normalizedContent && !image) {
+    const error = new Error('Добавьте текст или изображение');
     error.status = 400;
     throw error;
   }
@@ -72,7 +73,7 @@ export const sendMessage = async (orderId, content, user) => {
         error.status = 404;
         throw error;
       }
-      if (order.clientId !== user.id && order.designerId !== user.id && user.role !== 'ADMIN') {
+      if (order.clientId !== user.id && order.designerId !== user.id) {
         const error = new Error('Нет доступа к этому чату');
         error.status = 403;
         throw error;
@@ -81,13 +82,14 @@ export const sendMessage = async (orderId, content, user) => {
         data: {
           orderId: numId,
           senderId: user.id,
-          content: content.trim(),
+          content: normalizedContent,
           type: 'TEXT',
+          meta: image ? JSON.stringify({ image }) : null,
         },
         include: { sender: { select: { id: true, name: true, role: true, avatarUrl: true } } },
       });
     } catch (e) {
-      if (e.status) throw e;
+      throw e;
     }
   }
 
@@ -98,7 +100,7 @@ export const sendMessage = async (orderId, content, user) => {
     error.status = 404;
     throw error;
   }
-  if (order.clientId !== user.id && order.designerId !== user.id && user.role !== 'ADMIN') {
+  if (order.clientId !== user.id && order.designerId !== user.id) {
     const error = new Error('Нет доступа к этому чату');
     error.status = 403;
     throw error;
@@ -108,9 +110,9 @@ export const sendMessage = async (orderId, content, user) => {
     id: mockStore.messages.length + 1,
     orderId: numId,
     senderId: user.id,
-    content: content.trim(),
+    content: normalizedContent,
     type: 'TEXT',
-    meta: null,
+    meta: image ? JSON.stringify({ image }) : null,
     createdAt: new Date(),
   };
 
@@ -143,9 +145,19 @@ export const requestPaymentInChat = async (orderId, { price, paymentMethod, note
         error.status = 404;
         throw error;
       }
-      if (order.designerId !== user.id && user.role !== 'ADMIN') {
+      if (order.designerId !== user.id) {
         const error = new Error('Только дизайнер проекта может выставлять счёт');
         error.status = 403;
+        throw error;
+      }
+
+      const existingInvoice = await prisma.message.findFirst({
+        where: { orderId: numId, type: 'PAYMENT_REQUEST' },
+        select: { id: true },
+      });
+      if (existingInvoice) {
+        const error = new Error('Счёт по этому заказу уже выставлен');
+        error.status = 409;
         throw error;
       }
 
@@ -182,7 +194,14 @@ export const requestPaymentInChat = async (orderId, { price, paymentMethod, note
           totalAmount,
           paymentMethod: paymentMethod || 'Банковская карта',
           note: note || 'Финальный дизайн готов к передаче после подтверждения оплаты.',
-          file: attachedFile ? { id: attachedFile.id, fileName: attachedFile.fileName, fileType: attachedFile.fileType, fileSize: attachedFile.fileSize, isLocked: true } : null,
+          file: attachedFile ? {
+            id: attachedFile.id,
+            fileName: attachedFile.fileName,
+            fileUrl: attachedFile.fileUrl,
+            fileType: attachedFile.fileType,
+            fileSize: attachedFile.fileSize,
+            isLocked: true,
+          } : null,
         };
 
         const invoiceMessage = await tx.message.create({
@@ -202,7 +221,7 @@ export const requestPaymentInChat = async (orderId, { price, paymentMethod, note
       await logAction(user.id, 'PAYMENT_REQUESTED', `Выставлен счёт по заказу #${numId} на сумму ${basePrice} (+5% = ${totalAmount})`);
       return result;
     } catch (e) {
-      if (e.status) throw e;
+      throw e;
     }
   }
 
@@ -213,9 +232,18 @@ export const requestPaymentInChat = async (orderId, { price, paymentMethod, note
     error.status = 404;
     throw error;
   }
-  if (order.designerId !== user.id && user.role !== 'ADMIN') {
+  if (order.designerId !== user.id) {
     const error = new Error('Только дизайнер проекта может выставлять счёт');
     error.status = 403;
+    throw error;
+  }
+
+  const existingInvoice = mockStore.messages.some(
+    (message) => message.orderId === numId && message.type === 'PAYMENT_REQUEST'
+  );
+  if (existingInvoice) {
+    const error = new Error('Счёт по этому заказу уже выставлен');
+    error.status = 409;
     throw error;
   }
 
@@ -247,7 +275,14 @@ export const requestPaymentInChat = async (orderId, { price, paymentMethod, note
     totalAmount,
     paymentMethod: paymentMethod || 'Банковская карта',
     note: note || 'Финальный дизайн готов к передаче после подтверждения оплаты.',
-    file: attachedFile ? { id: attachedFile.id, fileName: attachedFile.fileName, fileType: attachedFile.fileType, fileSize: attachedFile.fileSize, isLocked: true } : null,
+    file: attachedFile ? {
+      id: attachedFile.id,
+      fileName: attachedFile.fileName,
+      fileUrl: attachedFile.fileUrl,
+      fileType: attachedFile.fileType,
+      fileSize: attachedFile.fileSize,
+      isLocked: true,
+    } : null,
   };
 
   const invoiceMessage = {

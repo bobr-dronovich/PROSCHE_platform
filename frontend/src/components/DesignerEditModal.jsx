@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { X, Save, Image, Link, Tag, DollarSign } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { X, Save, Link, Tag, DollarSign, Image } from 'lucide-react';
 import { getTagIcon } from '../utils/tagIcons.jsx';
+import { isDemoImage } from '../utils/avatar.jsx';
 
 export const DesignerEditModal = ({ currentUser, allTags, onClose, onSave }) => {
   const profile = currentUser?.designerProfile || {};
@@ -9,8 +10,8 @@ export const DesignerEditModal = ({ currentUser, allTags, onClose, onSave }) => 
   const [formData, setFormData] = useState({
     name: currentUser?.name || '',
     bio: profile.bio || '',
-    bannerUrl: profile.bannerUrl || '',
-    avatarUrl: currentUser?.avatarUrl || '',
+    bannerUrl: isDemoImage(profile.bannerUrl) ? '' : profile.bannerUrl || '',
+    avatarUrl: isDemoImage(currentUser?.avatarUrl) ? '' : currentUser?.avatarUrl || '',
     telegram: profile.telegram || '',
     behance: profile.behance || '',
     dribbble: profile.dribbble || '',
@@ -24,6 +25,32 @@ export const DesignerEditModal = ({ currentUser, allTags, onClose, onSave }) => 
   });
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [avatarFile, setAvatarFile] = useState(null);
+  const [bannerFile, setBannerFile] = useState(null);
+  const [avatarPreview, setAvatarPreview] = useState(formData.avatarUrl);
+  const [bannerPreview, setBannerPreview] = useState(formData.bannerUrl);
+  const [assetError, setAssetError] = useState('');
+  const [saveError, setSaveError] = useState('');
+
+  useEffect(() => {
+    if (!avatarFile) {
+      setAvatarPreview(formData.avatarUrl);
+      return undefined;
+    }
+    const previewUrl = URL.createObjectURL(avatarFile);
+    setAvatarPreview(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [avatarFile, formData.avatarUrl]);
+
+  useEffect(() => {
+    if (!bannerFile) {
+      setBannerPreview(formData.bannerUrl);
+      return undefined;
+    }
+    const previewUrl = URL.createObjectURL(bannerFile);
+    setBannerPreview(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [bannerFile, formData.bannerUrl]);
 
   const handleToggleTag = (tagId) => {
     setFormData((prev) => {
@@ -38,11 +65,13 @@ export const DesignerEditModal = ({ currentUser, allTags, onClose, onSave }) => 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setIsSubmitting(true);
+    setSaveError('');
     try {
-      await onSave(formData);
+      await onSave(formData, { avatar: avatarFile, banner: bannerFile });
       onClose();
     } catch (err) {
       console.error(err);
+      setSaveError(err.message || 'Не удалось сохранить профиль. Проверьте подключение и попробуйте ещё раз.');
     } finally {
       setIsSubmitting(false);
     }
@@ -64,33 +93,70 @@ export const DesignerEditModal = ({ currentUser, allTags, onClose, onSave }) => 
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-6 max-h-[80vh] overflow-y-auto">
-          {/* Обложка и аватар */}
+          {/* Необязательные обложка и фото профиля */}
           <div className="space-y-4">
-            <h4 className="text-xs font-mono uppercase text-neutral-400 flex items-center gap-1.5">
-              <Image className="w-3.5 h-3.5" /> Визуальное оформление (баннер и аватар)
+            <h4 className="text-xs font-mono uppercase text-neutral-700 flex items-center gap-1.5">
+              <Image className="w-3.5 h-3.5" /> Аватар и фон профиля
             </h4>
-            <div>
-              <label className="block text-xs font-mono text-neutral-400 mb-1">
-                URL фонового баннера (обложка как в X / Spotify):
-              </label>
-              <input
-                type="url"
-                value={formData.bannerUrl}
-                onChange={(e) => setFormData({ ...formData, bannerUrl: e.target.value })}
-                placeholder="https://images.unsplash.com/..."
-                className="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none focus:border-neutral-500"
-              />
+            <p className="text-xs text-neutral-600">Если не выбирать файл, останется однотонная заглушка. JPG, PNG или WEBP · до 8 МБ.</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <label className="block text-xs text-neutral-700">Аватар</label>
+                <div className="flex items-center gap-3">
+                  <div className="w-16 h-16 min-w-16 min-h-16 aspect-square shrink-0 overflow-hidden rounded-full bg-neutral-200 flex items-center justify-center">
+                    {avatarPreview ? <img src={avatarPreview} alt="Предпросмотр аватара" className="w-full h-full rounded-full object-cover" /> : <span className="text-xl font-bold">{formData.name[0] || 'А'}</span>}
+                  </div>
+                  <div className="min-w-0 flex flex-col items-start gap-2">
+                    <div className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-2">
+                      <label className="profile-upload-button inline-flex cursor-pointer items-center bg-black px-3 py-2 text-xs text-white">
+                        Выбрать файл
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          className="sr-only"
+                          onChange={(event) => {
+                            const file = event.target.files?.[0];
+                            if (!file) return;
+                            if (file.size > 8 * 1024 * 1024) { setAssetError('Размер изображения должен быть не больше 8 МБ.'); return; }
+                            setAssetError(''); setAvatarFile(file);
+                          }}
+                        />
+                      </label>
+                      <span className="max-w-48 truncate text-xs text-neutral-600">{avatarFile?.name || 'Файл не выбран'}</span>
+                    </div>
+                    <span className="text-[11px] text-neutral-600">Рекомендуемый размер: 512 × 512 px</span>
+                    {(avatarFile || formData.avatarUrl) && <button type="button" onClick={() => { setAvatarFile(null); setFormData({ ...formData, avatarUrl: '' }); }} className="text-xs text-neutral-600 underline underline-offset-2">Убрать аватар</button>}
+                  </div>
+                </div>
+              </div>
+              <div className="space-y-2">
+                <label className="block text-xs text-neutral-700">Фон профиля</label>
+                <div className="h-20 w-full overflow-hidden bg-neutral-200 flex items-center justify-center">
+                  {bannerPreview ? <img src={bannerPreview} alt="Предпросмотр фона профиля" className="w-full h-full object-cover" /> : <span className="text-xs text-neutral-600">Однотонный фон</span>}
+                </div>
+                <p className="text-[11px] text-neutral-600">Рекомендуемый размер фона: 1600 × 500 px</p>
+                <div className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-2">
+                  <label className="profile-upload-button inline-flex cursor-pointer items-center bg-black px-3 py-2 text-xs text-white">
+                    Выбрать файл
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="sr-only"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        if (!file) return;
+                        if (file.size > 8 * 1024 * 1024) { setAssetError('Размер изображения должен быть не больше 8 МБ.'); return; }
+                        setAssetError(''); setBannerFile(file);
+                      }}
+                    />
+                  </label>
+                  <span className="max-w-48 truncate text-xs text-neutral-600">{bannerFile?.name || 'Файл не выбран'}</span>
+                </div>
+                {(bannerFile || formData.bannerUrl) && <button type="button" onClick={() => { setBannerFile(null); setFormData({ ...formData, bannerUrl: '' }); }} className="text-xs text-neutral-600 underline underline-offset-2">Убрать фон</button>}
+              </div>
             </div>
-            <div>
-              <label className="block text-xs font-mono text-neutral-400 mb-1">URL аватара:</label>
-              <input
-                type="url"
-                value={formData.avatarUrl}
-                onChange={(e) => setFormData({ ...formData, avatarUrl: e.target.value })}
-                placeholder="https://images.unsplash.com/..."
-                className="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none focus:border-neutral-500"
-              />
-            </div>
+            {assetError && <p className="text-xs text-neutral-800">{assetError}</p>}
+            {saveError && <p role="alert" className="text-sm text-red-700">{saveError}</p>}
           </div>
 
           {/* Имя и биография */}
@@ -173,7 +239,7 @@ export const DesignerEditModal = ({ currentUser, allTags, onClose, onSave }) => 
           {/* Теги специализаций и софта с ч/б иконками */}
           <div className="space-y-3 pt-4 border-t border-neutral-900">
             <h4 className="text-xs font-mono uppercase text-neutral-400 flex items-center gap-1.5">
-              <Tag className="w-3.5 h-3.5" /> Выберите ваши теги и навыки (с ч/б иконками):
+              <Tag className="w-3.5 h-3.5" /> Выберите ваши теги и навыки:
             </h4>
             <div className="flex flex-wrap gap-2">
               {allTags.map((tag) => {

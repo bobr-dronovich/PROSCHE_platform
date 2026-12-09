@@ -15,8 +15,14 @@ export const getMessages = async (req, res, next) => {
 
 export const sendMessage = async (req, res, next) => {
   try {
-    const { content } = req.body;
-    const message = await chatService.sendMessage(req.params.orderId, content, req.user);
+    const { content = '' } = req.body;
+    const image = req.file ? {
+      fileName: req.file.originalname,
+      fileUrl: `/uploads/${req.file.filename}`,
+      mimeType: req.file.mimetype,
+      fileSize: req.file.size,
+    } : null;
+    const message = await chatService.sendMessage(req.params.orderId, content, req.user, image);
     res.status(201).json({
       success: true,
       data: message,

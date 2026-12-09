@@ -2,7 +2,7 @@
 const API_BASE = '/api';
 
 export const getAuthToken = () => localStorage.getItem('proshche_token');
-export const setAuthToken = (token) => localStorage.getItem('proshche_token', token);
+export const setAuthToken = (token) => localStorage.setItem('proshche_token', token);
 
 export const apiRequest = async (endpoint, options = {}) => {
   const token = localStorage.getItem('proshche_token');

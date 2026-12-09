@@ -15,7 +15,7 @@ export const logAction = async (userId, action, details, ipAddress = null) => {
       });
       return;
     } catch (e) {
-      // fallback
+      throw e;
     }
   }
 
@@ -44,7 +44,7 @@ export const getAuditLogs = async (limit = 50, page = 1) => {
       ]);
       return { logs, total, page, totalPages: Math.ceil(total / limit) };
     } catch (e) {
-      // fallback
+      throw e;
     }
   }
 

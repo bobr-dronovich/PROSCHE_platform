@@ -7,8 +7,13 @@ export const createReview = async ({ orderId, rating, comment }, user) => {
   const numOrderId = Number(orderId);
   const parsedRating = Number(rating);
 
-  if (!orderId || isNaN(parsedRating) || parsedRating < 1 || parsedRating > 5) {
-    const error = new Error('Укажите оценку от 1 до 5 звёзд');
+  if (!Number.isInteger(numOrderId) || numOrderId < 1 || !Number.isInteger(parsedRating) || parsedRating < 1 || parsedRating > 5) {
+    const error = new Error('Укажите корректный ID заказа и целую оценку от 1 до 5 звёзд');
+    error.status = 400;
+    throw error;
+  }
+  if (comment !== undefined && (typeof comment !== 'string' || comment.trim().length > 2000)) {
+    const error = new Error('Комментарий должен быть строкой длиной не более 2000 символов');
     error.status = 400;
     throw error;
   }
@@ -26,7 +31,7 @@ export const createReview = async ({ orderId, rating, comment }, user) => {
         throw error;
       }
 
-      if (order.clientId !== user.id && user.role !== 'ADMIN') {
+      if (order.clientId !== user.id) {
         const error = new Error('Только клиент проекта может оставить отзыв');
         error.status = 403;
         throw error;
@@ -70,7 +75,7 @@ export const createReview = async ({ orderId, rating, comment }, user) => {
       await logAction(user.id, 'REVIEW_CREATED', `Оставлен отзыв (${parsedRating}★) для дизайнера ID ${order.designerId}`);
       return { review: newReview, designerStats: { rating: rounded, reviewsCount: reviews.length } };
     } catch (e) {
-      if (e.status) throw e;
+      throw e;
     }
   }
 
@@ -81,7 +86,7 @@ export const createReview = async ({ orderId, rating, comment }, user) => {
     error.status = 404;
     throw error;
   }
-  if (order.clientId !== user.id && user.role !== 'ADMIN') {
+  if (order.clientId !== user.id) {
     const error = new Error('Только клиент проекта может оставить отзыв');
     error.status = 403;
     throw error;
@@ -128,6 +133,11 @@ export const createReview = async ({ orderId, rating, comment }, user) => {
 
 export const deleteReview = async (reviewId, user) => {
   const numId = Number(reviewId);
+  if (!Number.isInteger(numId) || numId < 1) {
+    const error = new Error('ID отзыва должен быть положительным целым числом');
+    error.status = 400;
+    throw error;
+  }
   if (user.role !== 'ADMIN') {
     const error = new Error('Только администратор может удалять отзывы');
     error.status = 403;
@@ -147,7 +157,7 @@ export const deleteReview = async (reviewId, user) => {
         where: { designerId: review.designerId },
         select: { rating: true },
       });
-      const avg = reviews.length > 0 ? reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length : 5.0;
+        const avg = reviews.length > 0 ? reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length : 0.0;
       const rounded = Math.round(avg * 10) / 10;
       await prisma.designerProfile.updateMany({
         where: { userId: review.designerId },
@@ -156,7 +166,7 @@ export const deleteReview = async (reviewId, user) => {
       await logAction(user.id, 'REVIEW_DELETED', `Администратор удалил отзыв ID ${numId}`);
       return { message: 'Отзыв успешно удалён', designerStats: { rating: rounded, reviewsCount: reviews.length } };
     } catch (e) {
-      if (e.status) throw e;
+      throw e;
     }
   }
 
@@ -168,7 +178,7 @@ export const deleteReview = async (reviewId, user) => {
   }
   const [removed] = mockStore.reviews.splice(idx, 1);
   const remaining = mockStore.reviews.filter((r) => r.designerId === removed.designerId);
-  const avg = remaining.length > 0 ? remaining.reduce((sum, r) => sum + r.rating, 0) / remaining.length : 5.0;
+  const avg = remaining.length > 0 ? remaining.reduce((sum, r) => sum + r.rating, 0) / remaining.length : 0.0;
   const rounded = Math.round(avg * 10) / 10;
   const profile = mockStore.designerProfiles.find((dp) => dp.userId === removed.designerId);
   if (profile) {

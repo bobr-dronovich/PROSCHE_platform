@@ -24,7 +24,7 @@
   - Дизайнер выставляет счёт и прикрепляет архив с готовыми макетами (поддерживаются форматы `PNG`, `JPG`, `SVG`, `AI`, `PSD`, `ZIP`).
   - Файлы проекта **заблокированы** для скачивания до момента подтверждения оплаты заказчиком.
   - К стоимости работы дизайнера автоматически прибавляется ровно **5% комиссии платформы**.
-  - Демонстрационная платёжная форма с тестовыми реквизитами карты разработчика.
+  - Учебная симуляция оплаты без реального списания средств.
 - **Система 5-звёздочных оценок и отзывов:**
   - Доступна заказчику сразу после оплаты и завершения заказа.
   - Автоматический пересчёт среднего балла и числа выполненных заказов в профиле дизайнера.
@@ -49,26 +49,27 @@
 
 ```mermaid
 erDiagram
-    users ||--o| designer_profiles : "has"
-    users ||--o{ orders : "creates as client"
-    users ||--o{ orders : "executes as designer"
+    users ||--o| designer_profiles : "profile"
+    users ||--o{ orders : "clientOrders"
+    users ||--o{ orders : "designerOrders"
     users ||--o{ messages : "sends"
-    users ||--o{ reviews : "writes"
-    users ||--o{ audit_logs : "triggers"
-    
-    designer_profiles ||--o{ designer_tags : "has"
-    tags ||--o{ designer_tags : "belongs to"
-    
+    users ||--o{ reviews : "authorReviews"
+    users ||--o{ reviews : "designerReviews"
+    users o|--o{ audit_logs : "auditLogs"
+
+    designer_profiles ||--o{ designer_tags : "has tags"
+    tags ||--o{ designer_tags : "used by"
+
     orders ||--o{ order_files : "contains"
-    orders ||--o{ messages : "has"
-    orders ||--o| reviews : "has"
+    orders ||--o{ messages : "has chat"
+    orders ||--o| reviews : "may receive"
 
     users {
         int id PK
         string email UK
         string passwordHash
         string name
-        enum role "USER | DESIGNER | ADMIN"
+        string role "Role: USER, DESIGNER, ADMIN"
         string avatarUrl
         datetime createdAt
         datetime updatedAt
@@ -85,36 +86,41 @@ erDiagram
         string github
         string vk
         string instagram
+        string website
         int minBudget
         int hourlyRate
         int completedOrdersCount
         float rating
         int reviewsCount
+        datetime createdAt
+        datetime updatedAt
     }
 
     tags {
         int id PK
         string name UK
-        string category "specialization | software"
+        string category
         string icon
+        datetime createdAt
     }
 
     designer_tags {
         int id PK
         int designerProfileId FK
         int tagId FK
+        string unique "designerProfileId + tagId"
     }
 
     orders {
         int id PK
         string title
         string description
-        enum status "DISCUSSING | IN_PROGRESS | APPROVED | AWAITING_PAYMENT | COMPLETED | CANCELLED"
+        string status "OrderStatus enum"
         float price
-        float serviceFee "5% platform fee"
+        float serviceFee
         float totalAmount
         string paymentMethod
-        enum paymentStatus "PENDING | PAID | REFUNDED"
+        string paymentStatus "PaymentStatus enum"
         datetime paidAt
         int clientId FK
         int designerId FK
@@ -138,7 +144,7 @@ erDiagram
         int orderId FK
         int senderId FK
         string content
-        enum type "TEXT | STATUS_UPDATE | PAYMENT_REQUEST | PAYMENT_SUCCESS"
+        string type "MessageType enum, includes FILE_ATTACHED"
         string meta
         datetime createdAt
     }
@@ -155,13 +161,15 @@ erDiagram
 
     audit_logs {
         int id PK
-        int userId FK
+        int userId FK "nullable"
         string action
         string details
-        string ipAddress
+        string ipAddress "nullable"
         datetime createdAt
     }
 ```
+
+**Ключевые ограничения:** `designer_profiles.userId` уникален; пара `designer_tags.designerProfileId + tagId` уникальна; `reviews.orderId` уникален, поэтому у одного заказа может быть не более одного отзыва. У заказа две отдельные связи с `users`: клиент (`clientId`) и дизайнер (`designerId`). Запись аудита может остаться без пользователя (`userId = NULL`), если пользователь удалён.
 
 ---
 
@@ -205,7 +213,7 @@ PORT=3000
 PLATFORM_FEE_PERCENT=5
 ```
 
-> **Примечание о надёжности при показе:** В сервер встроен умный **Storage Fallback**. Если PostgreSQL ещё не запущен в момент запуска проекта, сервер автоматически активирует резервное хранилище с полным набором данных. Никаких белых экранов и сбоев перед комиссией!
+Сервер запускается только при доступной PostgreSQL базе. Резервное хранилище для демонстрационных данных отключено.
 
 ---
 
@@ -240,15 +248,9 @@ npm run dev
 
 ---
 
-## 6. Тестовые аккаунты для комиссии
+## 6. Первичная настройка аккаунтов
 
-Для быстрой демонстрации работы всех трёх ролей на главной странице предусмотрен **демо-переключатель в шапке сайта**:
-
-| Роль | Email | Пароль | Описание |
-| :--- | :--- | :--- | :--- |
-| **Администратор** | `admin@proshe.club` | `admin123` | Полный аудит, статистика 5%, модерация |
-| **Дизайнер** | `sofia@proshe.club` | `password123` | София Нестерова (UI/UX, 4.9★, 14 заказов) |
-| **Заказчик** | `erzhan@proshe.club` | `password123` | Ержан Сабитов (создание заказов, оплата) |
+Публичная регистрация создаёт аккаунты заказчиков и дизайнеров. Команда `npm run prisma:seed` создаёт по одному аккаунту заказчика, дизайнера и администратора с новыми случайными паролями и печатает их в терминал. Сохраните пароли; повторный запуск сменит их.
 
 ---
 
@@ -303,8 +305,8 @@ Authorization: Bearer <accessToken>
 - **Пример Request Body:**
 ```json
 {
-  "email": "sofia@proshe.club",
-  "password": "password123"
+  "email": "designer@example.com",
+  "password": "your-password"
 }
 ```
 - **Пример Response Body (200 OK):**
@@ -314,11 +316,11 @@ Authorization: Bearer <accessToken>
   "message": "Успешный вход в систему",
   "data": {
     "user": {
-      "id": 2,
-      "email": "sofia@proshe.club",
-      "name": "София Нестерова",
+      "id": 1,
+      "email": "designer@example.com",
+      "name": "Иван Смирнов",
       "role": "DESIGNER",
-      "avatarUrl": "https://images.unsplash.com/photo-1534528741775-53994a69daeb..."
+      "avatarUrl": null
     },
     "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
   }
@@ -340,7 +342,7 @@ Authorization: Bearer <accessToken>
 
 #### `GET /api/orders`
 - **Назначение:** Получение списка заказов с фильтрацией по статусу и поиску.
-- **Доступ:** Защищённый (заказчик видит свои, дизайнер — где он исполнитель, админ — все).
+- **Доступ:** Защищённый (`USER` видит свои заказы, `DESIGNER` — заказы, где он исполнитель). Администратор не работает с заказами через эти маршруты; административные операции доступны только через `/api/admin`.
 - **Query-параметры:** `status=AWAITING_PAYMENT`, `search=лендинг`, `limit=20`, `page=1`
 - **Код ответа:** `200 OK`.
 
@@ -374,6 +376,7 @@ Authorization: Bearer <accessToken>
 #### `PATCH /api/orders/:id`
 - **Назначение:** Обновление статуса, цены дизайнером или способа оплаты.
 - **Доступ:** Защищённый (участники заказа).
+- **Ограничения:** Заказчик может подтвердить заказ (`APPROVED`) или отменить его. Дизайнер может перевести заказ в работу, ожидание оплаты или отменить его; менять цену может только дизайнер. Статусы проверяются сервером.
 - **Пример Request Body:**
 ```json
 {
@@ -387,7 +390,7 @@ Authorization: Bearer <accessToken>
 
 #### `DELETE /api/orders/:id`
 - **Назначение:** Отмена/удаление заказа.
-- **Доступ:** Заказчик (до момента оплаты) или Администратор.
+- **Доступ:** Заказчик может удалить только неоплаченный заказ.
 - **Код ответа:** `200 OK` (удалён), `403 Forbidden` (оплаченные проекты удалять нельзя).
 
 ---
@@ -428,18 +431,9 @@ Authorization: Bearer <accessToken>
 
 ### 7.5. Оплата и эскроу (`/api/payments`)
 
-#### `GET /api/payments/demo-card`
-- **Назначение:** Получение тестовых реквизитов банковской карты разработчика.
-
 #### `POST /api/payments/orders/:orderId/pay`
-- **Назначение:** Проведение оплаты заказа клиентом.
-- **Действия сервиса:**
-  1. Статус заказа переводится в `COMPLETED`, `paymentStatus = PAID`.
-  2. Все файлы проекта **разблокируются** (`isLocked = false`) для прямого скачивания.
-  3. Счётчик выполненных заказов у дизайнера инкрементируется на +1.
-  4. В чат отправляется системное подтверждение с номером транзакции.
-  5. Записывается запись в аудит-лог.
-- **Код ответа:** `200 OK`.
+- **Назначение:** Приём подтверждения оплаты от подключённого платёжного провайдера.
+- В учебном режиме маршрут симулирует оплату, не списывает деньги, завершает заказ и открывает файлы.
 
 ---
 
@@ -468,9 +462,35 @@ Authorization: Bearer <accessToken>
 #### `GET /api/admin/users`
 - **Доступ:** `ADMIN`. Полный список пользователей платформы со статистикой заказов.
 
+### 7.8. Дополнительные endpoints
+
+Все endpoints ниже возвращают JSON в общем формате `{ "success": true, "data": ... }`. При ошибке API возвращает `{ "success": false, "error": "...", "message": "..." }` с указанным HTTP-статусом. Для защищённых запросов требуется `Authorization: Bearer <accessToken>`.
+
+| Метод и URL | Доступ и параметры | Тело запроса | Успешный ответ и типичные ошибки |
+|---|---|---|---|
+| `PATCH /api/auth/profile` | Любой пользователь с JWT | `{"name":"Новое имя"}` | `200`, `data` содержит пользователя без `passwordHash`; `400`, `401`, `404` |
+| `PATCH /api/auth/profile/avatar` | Любой пользователь с JWT; multipart поле `avatar` | Файл JPG/PNG/WEBP до 8 МБ | `200`, `data` содержит пользователя без `passwordHash`; `400`, `401`, `404` |
+| `GET /api/designers/:id` | Публично; `id` дизайнера | Нет | `200`, `data` содержит профиль, теги и отзывы; `400`, `404` |
+| `PATCH /api/designers/profile` | `DESIGNER` или `ADMIN`; multipart-поля `profile`, `avatar`, `banner` | JSON профиля в `profile` либо поля формы; изображения до 8 МБ | `200`, `data` содержит обновлённый профиль; `400`, `401`, `403`, `404` |
+| `GET /api/chat/:orderId/messages` | Участник заказа с JWT; `orderId` | Нет | `200`, `data` — сообщения с отправителями; `401`, `403`, `404` |
+| `POST /api/chat/:orderId/messages` | Участник заказа с JWT; `orderId` | `{"content":"Текст"}` либо multipart `content` и необязательный `image` | `201`, `data` — созданное сообщение; `400`, `401`, `403`, `404` |
+| `POST /api/chat/:orderId/request-payment` | Дизайнер — участник заказа; multipart: `price`, `paymentMethod`, `note`, `file` | Пример: `price=50000`, `paymentMethod=card`, `note=Готово`; файл необязателен | `200`, `data` содержит счёт и сообщение чата; `400`, `401`, `403`, `404`, `409` |
+| `GET /api/payments/demo-card` | Публично | Нет | `200`, `data` содержит демонстрационные реквизиты; ошибок доступа нет |
+| `POST /api/payments/orders/:orderId/pay` | Заказчик заказа с JWT; `orderId` | JSON `{}`; реальные реквизиты не отправляются и оплата только учебная | `200`, `data` содержит `demo: true`, идентификатор учебной транзакции и заказ; `400`, `401`, `403`, `404` |
+| `DELETE /api/reviews/:id` | Только `ADMIN`; `id` отзыва | Нет | `200`, `data` содержит результат и пересчитанный рейтинг; `401`, `403`, `404` |
+| `GET /api/tags` | Публично | Нет | `200`, `data` — список тегов и число дизайнеров; ошибок доступа нет |
+| `POST /api/tags` | Только `ADMIN` | `{"name":"UI/UX Дизайн","category":"specialization","icon":"layout"}` | `201`, `data` — созданный тег; `400`, `401`, `403`, `409` |
+| `GET /api/admin/audit-logs` | Только `ADMIN`; query `limit` (по умолчанию 50), `page` (по умолчанию 1) | Нет | `200`, `data` — журнал действий; `401`, `403` |
+| `GET /api/admin/users` | Только `ADMIN` | Нет | `200`, `data` — пользователи без хешей паролей и счётчики заказов; `401`, `403` |
+| `DELETE /api/admin/users/:id` | Только `ADMIN`; `id` пользователя | Нет | `200`, JSON содержит сообщение об удалении; `400`, `401`, `403`, `404` |
+| `GET /api/admin/stats` | Только `ADMIN` | Нет | `200`, `data` — статистика платформы; `401`, `403` |
+| `GET /api/health` | Публично | Нет | `200`, JSON содержит `status`, `service`, `version`, `timestamp` |
+
+Для основных CRUD-маршрутов `GET /api/orders`, `GET /api/orders/:id`, `POST /api/orders`, `PATCH /api/orders/:id` и `DELETE /api/orders/:id`, а также регистрации, входа, каталога дизайнеров, создания и модерации отзывов, подробные примеры приведены в разделах 7.1–7.6. Все ID должны быть положительными целыми числами; некорректные поля и неизвестные статусы отклоняются с `400`, а недостаточные права — с `403`.
+
 ---
 
-## 8. Демонстрационный сценарий для защиты перед комиссией
+## 8. Основной сценарий работы
 
 1. **Главная страница:**
    - Показать минималистичный дизайн в стиле `deardesigners.club`, световой эффект за курсором.
@@ -487,11 +507,10 @@ Authorization: Bearer <accessToken>
 5. **Безопасная сделка (5% комиссия и блокировка исходников):**
    - В чате появляется карточка счёта с расчётом комиссии 5%.
    - Обратить внимание: исходник `isLocked: true` (файл недоступен клиенту до оплаты!).
-   - Переключиться на заказчика → нажать «Оплатить» → ввести тестовую карту → нажать подтвердить → салют конфетти!
-   - Файл мгновенно разблокируется для скачивания, статус переходит в `COMPLETED`.
+   - Использовать учебную карту `4242 4242 4242 4242`, срок `12/28`, CVV `777`; деньги не списываются.
 6. **Оценка и модерация:**
    - Оставить 5-звёздочный отзыв → показать мгновенный пересчёт рейтинга у дизайнера.
-   - Переключиться на Администратора → показать лог аудита действий и панель комиссии 5%.
+   - Войти отдельным аккаунтом администратора и открыть журнал аудита действий.
 7. **Код и соответствие ТЗ:**
    - Показать структуру: `routes`, `controllers`, `services`, `middleware`, `config`, `prisma/schema.prisma`.
    - Показать обработку ошибок (200, 201, 400, 401, 403, 404, 409, 500).
@@ -500,7 +519,7 @@ Authorization: Bearer <accessToken>
 
 ## 9. Заключение
 
-Проект полностью удовлетворяет методическим рекомендациям ПМ4 Колледжа Хекслет и индивидуальному ТЗ:
+Проект реализует основные требования методических рекомендаций ПМ4 и индивидуального ТЗ; приём реальных платежей требует настройки внешнего провайдера:
 - Реляционная база данных PostgreSQL спроектирована с соблюдением 3НФ.
 - Реализован полный REST CRUD основной сущности `Order` и связанных сущностей.
-- Все требования безопасности (хеширование паролей, запрет публичного назначения админа, проверка прав через JWT) выполнены на 100%.
+- Пароли хранятся в виде bcrypt-хешей, публичное назначение роли администратора запрещено, права проверяются через JWT.

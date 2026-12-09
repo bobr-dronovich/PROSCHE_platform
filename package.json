@@ -14,7 +14,19 @@
     "prisma:seed": "cd backend && npm run prisma:seed",
     "prisma:studio": "cd backend && npm run prisma:studio"
   },
-  "keywords": ["proshche", "hexlet", "coursework", "pm4", "rest-api", "express", "prisma", "react"],
+  "keywords": [
+    "proshche",
+    "hexlet",
+    "coursework",
+    "pm4",
+    "rest-api",
+    "express",
+    "prisma",
+    "react"
+  ],
   "author": "Valentin Kondratev",
-  "license": "ISC"
+  "license": "ISC",
+  "devDependencies": {
+    "@prisma/prisma7": "^7.10.1"
+  }
 }

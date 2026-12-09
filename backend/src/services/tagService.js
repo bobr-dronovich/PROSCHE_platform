@@ -10,7 +10,7 @@ export const getAllTags = async () => {
         include: { _count: { select: { designers: true } } },
       });
     } catch (e) {
-      // fallback
+      throw e;
     }
   }
 
@@ -23,8 +23,13 @@ export const getAllTags = async () => {
 };
 
 export const createTag = async ({ name, category = 'specialization', icon = 'tag' }) => {
-  if (!name || !name.trim()) {
-    const error = new Error('Название тега не может быть пустым');
+  if (typeof name !== 'string' || !name.trim() || name.trim().length > 100) {
+    const error = new Error('Название тега должно содержать от 1 до 100 символов');
+    error.status = 400;
+    throw error;
+  }
+  if (typeof category !== 'string' || category.length > 50 || typeof icon !== 'string' || icon.length > 50) {
+    const error = new Error('Категория и иконка должны быть строками длиной не более 50 символов');
     error.status = 400;
     throw error;
   }
@@ -35,7 +40,7 @@ export const createTag = async ({ name, category = 'specialization', icon = 'tag
         data: { name: name.trim(), category, icon },
       });
     } catch (e) {
-      if (e.status) throw e;
+      throw e;
     }
   }
 

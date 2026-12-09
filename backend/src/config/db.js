@@ -20,9 +20,7 @@ export const checkDbConnection = async () => {
     return true;
   } catch (error) {
     isPostgresAvailable = false;
-    console.warn('⚠️ [PostgreSQL]: Сервер БД на порту 5432 не отвечает.');
-    console.warn('   Сервер автоматически активирует встроенный Storage Fallback для моментальной демонстрации.');
-    console.warn('   Для переключения на живой PostgreSQL следуйте инструкции в README.md (pgAdmin 4).');
+    console.error('❌ [PostgreSQL]: Не удалось подключиться к базе данных из DATABASE_URL.');
     return false;
   }
 };

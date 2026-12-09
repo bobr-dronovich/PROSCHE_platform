@@ -1,101 +1,71 @@
 import React from 'react';
-import { Layers, ShieldCheck, Zap, Lock, Sparkles, Check, ArrowRight } from 'lucide-react';
+import { ShieldCheck, Check, ArrowRight } from 'lucide-react';
 
 export const WorkflowSection = ({ onStartSearch }) => {
   return (
-    <section id="workflow" className="py-24 px-6 max-w-7xl mx-auto border-t border-white/10">
-      <div className="text-center max-w-3xl mx-auto mb-16">
-        <span className="text-xs font-mono uppercase text-neutral-400 tracking-widest block mb-3">
+    <section id="workflow" className="py-24 px-6 max-w-7xl mx-auto border-t border-neutral-900">
+      {/* Заголовок */}
+      <div className="mb-16">
+        <span className="text-[11px] font-mono uppercase tracking-widest text-neutral-600 block mb-4">
           Архитектура взаимодействия
         </span>
-        <h2 className="text-3xl sm:text-5xl font-bold uppercase tracking-tight text-white mb-6">
+        <h2 className="text-4xl sm:text-6xl font-black uppercase tracking-tighter text-white max-w-3xl">
           Как работает «ПРОЩЕ»
         </h2>
-        <p className="text-neutral-400 text-sm sm:text-base leading-relaxed">
-          Мы исключили посредников, сложные согласования и непрозрачные расценки. Только прямое
-          общение через сквозной чат, фиксация этапов и автоматическая защита сделки.
-        </p>
       </div>
 
-      {/* 4 Шага процесса */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-20 font-mono">
-        <div className="p-6 bg-neutral-950 border border-neutral-800 rounded-3xl relative">
-          <span className="text-3xl font-black text-neutral-700 block mb-4">01</span>
-          <h3 className="text-base font-bold text-white uppercase font-sans mb-2">Выбор мастера</h3>
-          <p className="text-xs text-neutral-400 font-sans leading-relaxed">
-            Находите подходящего веб-дизайнера по тегам софта, стилям, бюджету и проверенному рейтингу.
-          </p>
-        </div>
-
-        <div className="p-6 bg-neutral-950 border border-neutral-800 rounded-3xl relative">
-          <span className="text-3xl font-black text-neutral-700 block mb-4">02</span>
-          <h3 className="text-base font-bold text-white uppercase font-sans mb-2">Сквозной чат</h3>
-          <p className="text-xs text-neutral-400 font-sans leading-relaxed">
-            Обсуждайте проект в плавающем окне чата, доступном на любой странице. Дизайнер меняет статусы иконками.
-          </p>
-        </div>
-
-        <div className="p-6 bg-neutral-950 border border-neutral-800 rounded-3xl relative">
-          <span className="text-3xl font-black text-neutral-700 block mb-4">03</span>
-          <h3 className="text-base font-bold text-white uppercase font-sans mb-2">Счёт и исходники</h3>
-          <p className="text-xs text-neutral-400 font-sans leading-relaxed">
-            Дизайнер выставляет счёт с фиксированной комиссией 5% и прикрепляет защищённый архив макета.
-          </p>
-        </div>
-
-        <div className="p-6 bg-neutral-950 border border-neutral-800 rounded-3xl relative">
-          <span className="text-3xl font-black text-neutral-700 block mb-4">04</span>
-          <h3 className="text-base font-bold text-white uppercase font-sans mb-2">Оплата и отзыв</h3>
-          <p className="text-xs text-neutral-400 font-sans leading-relaxed">
-            После подтверждения оплаты файлы мгновенно разблокируются, а заказчик ставит 5-звёздочную оценку.
-          </p>
-        </div>
+      {/* 4 шага */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mb-20">
+        {[
+          { n: '01', title: 'Выбор мастера', text: 'Находите дизайнера по тегам, рейтингу и бюджету.' },
+          { n: '02', title: 'Сквозной чат', text: 'Обсуждайте проект в плавающем чате доступном на любой странице.' },
+          { n: '03', title: 'Счёт и файлы', text: 'Дизайнер выставляет счёт и прикрепляет защищённый архив.' },
+          { n: '04', title: 'Оплата и отзыв', text: 'После оплаты файлы открываются и можно оставить оценку.' },
+        ].map((step) => (
+          <div key={step.n} className="workflow-step p-8">
+            <span className="text-5xl font-black text-neutral-900 block mb-6">{step.n}</span>
+            <h3 className="text-sm font-bold text-white uppercase tracking-tight mb-2">{step.title}</h3>
+            <p className="text-xs font-mono text-neutral-600 leading-relaxed">{step.text}</p>
+          </div>
+        ))}
       </div>
 
-      {/* Баннер безопасности и комиссии 5% */}
-      <div id="guarantee" className="p-8 sm:p-12 bg-neutral-900/60 border border-neutral-800 rounded-3xl backdrop-blur-md relative overflow-hidden">
-        <div className="flex flex-col lg:flex-row items-center justify-between gap-8 relative z-10">
+      {/* Баннер безопасности */}
+      <div id="guarantee" className="guarantee-panel p-8 sm:p-12">
+        <div className="flex flex-col lg:flex-row items-start justify-between gap-10">
           <div className="max-w-xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-mono mb-4">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Прозрачная комиссия 5%</span>
+            <div className="text-[11px] font-mono uppercase tracking-widest text-neutral-600 mb-6">
+              Прозрачная комиссия 5%
             </div>
-            <h3 className="text-2xl sm:text-4xl font-bold uppercase tracking-tight text-white mb-4">
+            <h3 className="text-3xl sm:text-4xl font-black uppercase tracking-tighter text-white mb-6">
               Никаких скрытых платежей
             </h3>
-            <p className="text-neutral-400 text-xs sm:text-sm leading-relaxed mb-6 font-sans">
-              Платформа «ПРОЩЕ» удерживает минимальный сбор в 5% только в момент успешной оплаты утверждённого проекта.
-              Исходные файлы (PNG, JPG, SVG, AI, PSD, ZIP) надёжно зашифрованы до подтверждения транзакции заказчиком.
+            <p className="text-neutral-600 text-sm leading-relaxed mb-8 font-mono">
+              Платформа удерживает 5% только в момент успешной оплаты.
+              Исходные файлы заблокированы до подтверждения транзакции.
             </p>
-            <div className="grid grid-cols-2 gap-3 text-xs font-mono text-neutral-300">
-              <div className="flex items-center gap-2">
-                <Check className="w-4 h-4 text-emerald-400" />
-                <span>Эскроу-блокировка файлов</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Check className="w-4 h-4 text-emerald-400" />
-                <span>Честные отзывы и оценки</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Check className="w-4 h-4 text-emerald-400" />
-                <span>Журнал действий аудита</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Check className="w-4 h-4 text-emerald-400" />
-                <span>Тестовый демо-шлюз карт</span>
-              </div>
+            <div className="grid grid-cols-2 gap-3 text-xs font-mono text-neutral-500">
+              {[
+                'Эскроу-блокировка файлов',
+                'Честные отзывы и оценки',
+                'Журнал действий аудита',
+                'PNG · JPG · SVG · AI · PSD',
+              ].map((item) => (
+                <div key={item} className="flex items-center gap-2">
+                  <span className="text-white">—</span>
+                  <span>{item}</span>
+                </div>
+              ))}
             </div>
           </div>
 
-          <div className="w-full lg:w-auto">
-            <button
-              onClick={onStartSearch}
-              className="w-full sm:w-auto px-8 py-5 bg-white hover:bg-neutral-200 text-black text-xs font-bold uppercase rounded-full transition-transform active:scale-95 cursor-pointer flex items-center justify-center gap-2"
-            >
-              <span>Подобрать дизайнера</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
+          <button
+            onClick={onStartSearch}
+            className="shrink-0 px-10 py-5 bg-white hover:bg-neutral-200 text-black text-xs font-bold uppercase tracking-widest active:scale-95 transition-all cursor-pointer flex items-center gap-3"
+          >
+            Подобрать дизайнера
+            <ArrowRight className="w-4 h-4" />
+          </button>
         </div>
       </div>
     </section>
